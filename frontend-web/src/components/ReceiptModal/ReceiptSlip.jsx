@@ -163,7 +163,7 @@ function ReceiptSlip({ payment, rental }) {
       <header className="prmcf-receipt__header">
         <div className="prmcf-receipt__invocation">ஸ்ரீ ராமஜெயம்</div>
         <h1 className="prmcf-receipt__org-name">
-          பழையபாளையம் ராஜாக்கள் முறைமை<br />பொதுப்பண்டு
+          பழையபாளையம்<br />ராஜுக்கள் மகுமை பொதுப்பண்டு
         </h1>
         <div className="prmcf-receipt__address">இராஜபாளையம் – 626 117</div>
         <div className="prmcf-receipt__title-ta">

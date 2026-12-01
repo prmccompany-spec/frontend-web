@@ -19,7 +19,9 @@ import { matchesIdOrText, sortByMemberId } from '../../utils/memberSearch';
 import { downloadMemberIdCard } from '../../utils/downloadIdCard';
 import { resolveFileUrl } from '../../utils/fileUrl';
 import { exportTableToPdf } from '../../utils/pdfExport';
+import { exportTableToExcel } from '../../utils/excelExport';
 import ExportPdfButton from '../../components/ExportPdfButton/ExportPdfButton';
+import ExportExcelButton from '../../components/ExportExcelButton/ExportExcelButton';
 import AssignDueModal from './payments/AssignDueModal';
 import './MemberList.css';
 
@@ -860,6 +862,43 @@ function MemberList() {
     filename: 'members',
   });
 
+  const handleExportExcel = () => exportTableToExcel({
+    title: 'Members',
+    subtitle: memberFilterParts.join(' · '),
+    summary: [{ label: 'Members', value: filtered.length }],
+    columns: [
+      { header: 'Member ID', key: 'memberId' },
+      { header: 'Name', key: 'name' },
+      { header: 'User Type', key: 'userType' },
+      { header: 'Phone', key: 'phone' },
+      { header: 'Email', key: 'email' },
+      { header: 'Blood Group', key: 'bloodGroup' },
+      { header: 'Location', key: 'location' },
+      { header: 'Status', key: 'status' },
+    ],
+    rows: filtered.map((m) => ({
+      memberId: m.member_id,
+      name: m.name,
+      userType: typeMap[m.user_type_id] ?? `Type ${m.user_type_id}`,
+      phone: m.phone || '—',
+      email: m.email || '—',
+      bloodGroup: m.blood_group || '—',
+      location: m.out_of_rajapalayam ? 'Outside Rajapalayam' : 'In Rajapalayam',
+      status: m.status_name || (m.is_active ? 'Active' : 'Inactive'),
+    })),
+    totalRow: {
+      memberId: 'Total',
+      name: `${filtered.length} members`,
+      userType: '',
+      phone: '',
+      email: '',
+      bloodGroup: '',
+      location: '',
+      status: '',
+    },
+    filename: 'members',
+  });
+
   const handleEditSaved = () => {
     setEditMember(null);
     loadMembers();
@@ -954,6 +993,7 @@ function MemberList() {
           </button>
         )}
         <ExportPdfButton onExport={handleExport} disabled={filtered.length === 0} />
+        <ExportExcelButton onExport={handleExportExcel} disabled={filtered.length === 0} />
       </div>
 
       {error && (

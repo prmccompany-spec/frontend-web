@@ -22,13 +22,30 @@ const fail = (message, statusCode) => {
 
 const ACTIVE_STATUSES = ['SUBMITTED', 'IN_PROGRESS'];
 
-export const submitRequest = async ({ memberId, serviceId, files, remarks }) => {
+export const submitRequest = async ({ memberId, serviceId, files, remarks, formData }) => {
   const service = await getServiceById(serviceId);
   if (!service) fail('Service not found', 404);
   if (!service.is_published) fail('This service is not currently accepting requests', 400);
 
+  const isHtmlTemplate = service.form_mode === 'html_template';
   const offlineFormFile = files?.offline_form?.[0];
-  if (!offlineFormFile) fail('The filled offline form is required', 400);
+
+  let serializedFormData = null;
+  if (isHtmlTemplate) {
+    if (!formData) fail('Form data is required for this template service', 400);
+    try {
+      const parsed = typeof formData === 'string' ? JSON.parse(formData) : formData;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        fail('Invalid form data format', 400);
+      }
+      serializedFormData = JSON.stringify(parsed);
+    } catch (e) {
+      if (e.statusCode) throw e;
+      fail('Invalid form data JSON', 400);
+    }
+  } else if (!offlineFormFile) {
+    fail('The filled offline form is required', 400);
+  }
 
   const requiredDocs = await getDocumentsByServiceId(serviceId);
   const missing = requiredDocs.filter((d) => d.mandatory && !files?.[`document_${d.id}`]?.[0]);
@@ -43,20 +60,23 @@ export const submitRequest = async ({ memberId, serviceId, files, remarks }) => 
     service_id: serviceId,
     member_id: memberId,
     remarks: remarks || null,
+    form_data: serializedFormData,
   });
 
-  const offlineFormUpload = await uploadBuffer(offlineFormFile.buffer, {
-    folder: 'org/service-requests',
-    public_id: `request_${requestId}_offline_form_${Date.now()}`,
-  });
+  if (!isHtmlTemplate && offlineFormFile) {
+    const offlineFormUpload = await uploadBuffer(offlineFormFile.buffer, {
+      folder: 'org/service-requests',
+      public_id: `request_${requestId}_offline_form_${Date.now()}`,
+    });
 
-  await addRequestDocument({
-    request_id: requestId,
-    service_document_id: null,
-    document_type: 'OFFLINE_FORM',
-    file_path: offlineFormUpload.secure_url,
-    original_name: offlineFormFile.originalname,
-  });
+    await addRequestDocument({
+      request_id: requestId,
+      service_document_id: null,
+      document_type: 'OFFLINE_FORM',
+      file_path: offlineFormUpload.secure_url,
+      original_name: offlineFormFile.originalname,
+    });
+  }
 
   for (const doc of requiredDocs) {
     const file = files?.[`document_${doc.id}`]?.[0];

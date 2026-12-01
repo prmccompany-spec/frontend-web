@@ -20,31 +20,51 @@ export const getAllServices = async ({ publishedOnly = false } = {}) => {
 
   return await query(
     `SELECT s.*,
+       st.name AS template_name, st.slug AS template_slug,
+       st.description AS template_description,
+       st.html_template, st.fields_schema,
        (SELECT COUNT(*) FROM service_documents sd WHERE sd.service_id = s.id) AS document_count,
        (SELECT COUNT(*) FROM workflow_steps ws WHERE ws.service_id = s.id) AS step_count
      FROM services s
+     LEFT JOIN service_templates st ON st.id = s.template_id
      WHERE ${conditions.join(' AND ')}
      ORDER BY s.created_at DESC`
   );
 };
 
 export const getServiceById = async (id) => {
-  const rows = await query('SELECT * FROM services WHERE id = ? AND is_active = 1', [id]);
+  const rows = await query(
+    `SELECT s.*,
+       st.name AS template_name, st.slug AS template_slug,
+       st.description AS template_description,
+       st.html_template, st.fields_schema
+     FROM services s
+     LEFT JOIN service_templates st ON st.id = s.template_id
+     WHERE s.id = ? AND s.is_active = 1`,
+    [id]
+  );
   return rows[0] || null;
 };
 
-export const createService = async ({ name, slug, description = null, created_by = null }) => {
+export const createService = async ({
+  name,
+  slug,
+  description = null,
+  form_mode = 'offline_pdf',
+  template_id = null,
+  created_by = null,
+}) => {
   const result = await query(
-    'INSERT INTO services (name, slug, description, created_by) VALUES (?, ?, ?, ?)',
-    [name, slug, description, created_by]
+    'INSERT INTO services (name, slug, description, form_mode, template_id, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+    [name, slug, description, form_mode, template_id, created_by]
   );
   return result.insertId;
 };
 
-export const updateService = async (id, { name, description }) => {
+export const updateService = async (id, { name, description, form_mode = 'offline_pdf', template_id = null }) => {
   return await query(
-    'UPDATE services SET name = ?, description = ? WHERE id = ?',
-    [name, description ?? null, id]
+    'UPDATE services SET name = ?, description = ?, form_mode = ?, template_id = ? WHERE id = ?',
+    [name, description ?? null, form_mode, template_id, id]
   );
 };
 

@@ -34,6 +34,7 @@ export const createRequest = asyncHandler(async (req, res) => {
     serviceId,
     files: filesByField,
     remarks: req.body.remarks,
+    formData: req.body.form_data,
   });
   res.status(201).json({ success: true, message: 'Request submitted', ...result });
 });

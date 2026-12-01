@@ -681,3 +681,61 @@ INSERT INTO rental_products (name, description, total_quantity, day_rate, month_
 ('Shamiana Tent (20x20 ft)', 'Weather-resistant canopy tent for outdoor gatherings', 5, 500.00, 8000.00, 50000.00, 1),
 ('PA Sound System & Mic', 'Amplifier, speakers, and wireless microphones', 2, 800.00, 12000.00, 80000.00, 1),
 ('Diesel Generator (5 kVA)', 'Backup power generator with distribution cables', 2, 1200.00, 18000.00, 120000.00, 1);
+
+-- ============================================================
+-- SERVICES: HTML TEMPLATE SUPPORT ENHANCEMENT
+-- ============================================================
+-- Extends Offline Services so each service can either use an uploaded
+-- static PDF ('offline_pdf', existing behavior) OR an interactive HTML
+-- template ('html_template', e.g. Marriage Engagement Consent Form).
+-- No FOREIGN KEY constraints added, matching the rest of this schema.
+
+CREATE TABLE service_templates (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(200) NOT NULL,
+  slug VARCHAR(200) UNIQUE NOT NULL,
+  description TEXT NULL,
+  html_template LONGTEXT NOT NULL,
+  fields_schema LONGTEXT NULL,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+ALTER TABLE services
+  ADD COLUMN form_mode ENUM('offline_pdf','html_template') NOT NULL DEFAULT 'offline_pdf' AFTER description,
+  ADD COLUMN template_id INT NULL AFTER offline_form_name;
+
+ALTER TABLE service_requests
+  ADD COLUMN form_data LONGTEXT NULL AFTER remarks;
+
+-- Seed Marriage Engagement Consent Form HTML template
+-- (திருமண நிச்சய தாம்பூல ஒப்புதல் படிவம்)
+INSERT INTO service_templates (name, slug, description, html_template, fields_schema, is_active)
+VALUES (
+  'Marriage Engagement Consent Form (திருமண நிச்சய தாம்பூல ஒப்புதல் படிவம்)',
+  'marriage-engagement-consent',
+  'Digital interactive form for திருமண நிச்சய தாம்பூல ஒப்புதல் படிவம் with print-ready Tamil output.',
+  '<div class="mec-form">...</div>',
+  '[{"section":"First Party Details (முதல் தரப்பினர்)","fields":[...]}]',
+  1
+)
+ON DUPLICATE KEY UPDATE
+  name = VALUES(name),
+  description = VALUES(description),
+  html_template = VALUES(html_template),
+  fields_schema = VALUES(fields_schema),
+  is_active = 1;
+
+-- ============================================================
+-- EXPENSE REF ID ENHANCEMENT
+-- ============================================================
+-- Adds a unique human-readable reference ID (EXP-YYYYMMDD-XXXX)
+-- to every expense record, matching payments and rentals.
+ALTER TABLE expenses ADD COLUMN expense_ref VARCHAR(30) NULL AFTER id;
+UPDATE expenses
+  SET expense_ref = CONCAT('EXP-', DATE_FORMAT(created_at, '%Y%m%d'), '-', LPAD(id, 4, '0'))
+  WHERE expense_ref IS NULL;
+ALTER TABLE expenses MODIFY COLUMN expense_ref VARCHAR(30) NOT NULL;
+ALTER TABLE expenses ADD UNIQUE INDEX uniq_expense_ref (expense_ref);

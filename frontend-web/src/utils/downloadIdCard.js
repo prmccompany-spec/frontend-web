@@ -90,27 +90,35 @@ export async function downloadMemberIdCard(member) {
   const logoY = ribbonH - 3.2 - logoH;
   pdf.addImage(whiteLogoDataURL, 'PNG', logoX, logoY, logoW, logoH, undefined, 'FAST');
 
-  // English organization heading (#cc1414) aligned beside the ribbon
+  // English organization heading (#cc1414) in ALL CAPS aligned beside the ribbon
   const titleX = ribbonX + ribbonW + 6;
+  const titleMaxW = PAGE_W - titleX - 6;
   const titleBaseY = ribbonH - 2;
   pdf.setTextColor(204, 20, 20);
   pdf.setFont('helvetica', 'bold');
 
-  pdf.setFontSize(14);
-  pdf.text('Rajapalayam.', titleX, titleBaseY);
+  pdf.setFontSize(13);
+  pdf.text('RAJAPALAYAM.', titleX, titleBaseY);
 
-  pdf.setFontSize(15.5);
-  pdf.text("Raju's Mahumai Common Fund", titleX, titleBaseY - 7.2);
+  // Fit main fund title on a single line cleanly
+  let mainSize = 14.5;
+  pdf.setFontSize(mainSize);
+  const mainTitle = "RAJU'S MAHUMAI COMMON FUND";
+  while (mainSize > 10 && pdf.getTextWidth(mainTitle) > titleMaxW) {
+    mainSize -= 0.5;
+    pdf.setFontSize(mainSize);
+  }
+  pdf.text(mainTitle, titleX, titleBaseY - 7.2);
 
-  pdf.setFontSize(16);
-  pdf.text('Palayapalayam', titleX, titleBaseY - 14.6);
+  pdf.setFontSize(15);
+  pdf.text('PALAYAPALAYAM', titleX, titleBaseY - 14.6);
 
   // Bottom half: solid red band (#d62323)
   pdf.setFillColor(214, 35, 35);
   pdf.rect(0, HALF_H, PAGE_W, PAGE_H - HALF_H, 'F');
 
-  // White rounded QR code box on right
-  const qrBoxSize = 34;
+  // White rounded QR code box on right (enlarged for crisp scanning)
+  const qrBoxSize = 42;
   const qrPad = 2;
   const qrBoxX = PAGE_W - 8 - qrBoxSize;
   const qrBoxY = HALF_H + ((PAGE_H - HALF_H) - qrBoxSize) / 2;

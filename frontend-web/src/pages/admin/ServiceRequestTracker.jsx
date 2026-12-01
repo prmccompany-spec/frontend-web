@@ -4,6 +4,7 @@ import { getWorkflowSteps } from '../../services/serviceService';
 import { resolveFileUrl } from '../../utils/fileUrl';
 import { exportTableToPdf } from '../../utils/pdfExport';
 import ExportPdfButton from '../../components/ExportPdfButton/ExportPdfButton';
+import ServiceTemplateModal from '../../components/ServiceTemplateModal/ServiceTemplateModal';
 import './ServiceRequestTracker.css';
 
 const STATUS_LABEL = {
@@ -66,6 +67,7 @@ function PendingSteps({ req, steps }) {
 function Timeline({ requestId }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showFormModal, setShowFormModal] = useState(false);
 
   useEffect(() => {
     getRequestDetail(requestId)
@@ -101,6 +103,20 @@ function Timeline({ requestId }) {
         ))}
       </div>
 
+      {detail.form_mode === 'html_template' && detail.html_template && (
+        <div className="rt-doc-list">
+          <div className="rt-doc-list-title">Submitted Digital Form</div>
+          <button
+            type="button"
+            className="rt-doc-link"
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowFormModal(true)}
+          >
+            View / Print Filled Form
+          </button>
+        </div>
+      )}
+
       {detail.documents.length > 0 && (
         <div className="rt-doc-list">
           <div className="rt-doc-list-title">Documents</div>
@@ -116,6 +132,15 @@ function Timeline({ requestId }) {
             </a>
           ))}
         </div>
+      )}
+
+      {showFormModal && (
+        <ServiceTemplateModal
+          title={`${detail.service_name} — ${detail.request_no}`}
+          htmlTemplate={detail.html_template}
+          formData={detail.form_data}
+          onClose={() => setShowFormModal(false)}
+        />
       )}
     </div>
   );

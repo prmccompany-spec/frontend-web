@@ -40,8 +40,8 @@ export const deleteCategory = asyncHandler(async (req, res) => {
 });
 
 export const createExpense = asyncHandler(async (req, res) => {
-  const id = await recordExpense({ ...req.body, created_by: req.user.id });
-  res.status(201).json({ success: true, message: 'Expense recorded', id });
+  const result = await recordExpense({ ...req.body, created_by: req.user.id });
+  res.status(201).json({ success: true, message: 'Expense recorded', ...result });
 });
 
 export const updateExpense = asyncHandler(async (req, res) => {

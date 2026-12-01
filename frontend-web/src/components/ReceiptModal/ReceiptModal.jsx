@@ -44,6 +44,18 @@ function ReceiptModal({ payment, rental, onClose }) {
       document.body.appendChild(printIframe);
     }
 
+    const styleAndLinkTags = Array.from(
+      document.querySelectorAll('style, link[rel="stylesheet"]')
+    )
+      .map((tag) => {
+        if (tag.tagName === 'LINK') {
+          const href = tag.href || tag.getAttribute('href');
+          return href ? `<link rel="stylesheet" href="${href}" />` : '';
+        }
+        return tag.outerHTML;
+      })
+      .join('\n');
+
     const doc = printIframe.contentDocument || printIframe.contentWindow.document;
     doc.open();
     doc.write(`
@@ -51,6 +63,7 @@ function ReceiptModal({ payment, rental, onClose }) {
       <html>
         <head>
           <title>Receipt</title>
+          ${styleAndLinkTags}
           <style>
             @page {
               size: 80mm auto;
@@ -64,9 +77,6 @@ function ReceiptModal({ payment, rental, onClose }) {
               color: #172033;
               font-family: Arial, "Noto Sans Tamil", "Latha", sans-serif;
             }
-            ${Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-              .map((tag) => tag.outerHTML)
-              .join('\n')}
             .prmcf-receipt {
               width: 100% !important;
               max-width: none !important;
@@ -85,10 +95,33 @@ function ReceiptModal({ payment, rental, onClose }) {
     `);
     doc.close();
 
-    setTimeout(() => {
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
       printIframe.contentWindow.focus();
       printIframe.contentWindow.print();
-    }, 250);
+    };
+
+    const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]'));
+    if (links.length === 0) {
+      setTimeout(triggerPrint, 150);
+    } else {
+      let pending = links.length;
+      const onDone = () => {
+        pending -= 1;
+        if (pending <= 0) setTimeout(triggerPrint, 80);
+      };
+      links.forEach((lnk) => {
+        if (lnk.sheet) {
+          onDone();
+        } else {
+          lnk.addEventListener('load', onDone, { once: true });
+          lnk.addEventListener('error', onDone, { once: true });
+        }
+      });
+      setTimeout(triggerPrint, 800);
+    }
   };
 
   return (

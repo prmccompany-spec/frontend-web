@@ -157,6 +157,7 @@ function Reports() {
   const expenseEntries = useMemo(() => (
     expenses.map((e) => ({
       id: `exp-${e.id}`,
+      ref: e.expense_ref || '',
       date: e.created_at,
       category: e.category_name,
       reason: e.reason,
@@ -184,7 +185,7 @@ function Reports() {
         date: e.date,
         kind: 'out',
         type: 'Expense',
-        ref: '',
+        ref: e.ref || '',
         label: `Expense — ${e.category}`,
         party: e.recordedBy,
         amount: e.amount,
@@ -351,7 +352,7 @@ function Reports() {
       if (expenseFilters.category && e.category !== expenseFilters.category) return false;
       if (!inRange(e.date, expenseFilters.date_from, expenseFilters.date_to)) return false;
       if (q) {
-        const hay = `${e.category} ${e.reason} ${e.recordedBy}`.toLowerCase();
+        const hay = `${e.ref || ''} ${e.category} ${e.reason} ${e.recordedBy}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -374,6 +375,7 @@ function Reports() {
       { label: 'Total', value: `Rs. ${fmt(expenseTotal)}` },
     ],
     columns: [
+      { header: 'Ref', key: 'ref' },
       { header: 'Date & Time', key: 'date' },
       { header: 'Category', key: 'category' },
       { header: 'Reason', key: 'reason' },
@@ -381,6 +383,7 @@ function Reports() {
       { header: 'Recorded By', key: 'recordedBy' },
     ],
     rows: filteredExpenses.map((e) => ({
+      ref: e.ref || '—',
       date: fmtDateTime(e.date),
       category: e.category,
       reason: e.reason,
@@ -398,6 +401,7 @@ function Reports() {
       { label: 'Total', value: expenseTotal },
     ],
     columns: [
+      { header: 'Ref', key: 'ref' },
       { header: 'Date & Time', key: 'date' },
       { header: 'Category', key: 'category' },
       { header: 'Reason', key: 'reason' },
@@ -405,6 +409,7 @@ function Reports() {
       { header: 'Recorded By', key: 'recordedBy' },
     ],
     rows: filteredExpenses.map((e) => ({
+      ref: e.ref || '—',
       date: fmtDateTime(e.date),
       category: e.category,
       reason: e.reason,
@@ -412,7 +417,8 @@ function Reports() {
       recordedBy: e.recordedBy,
     })),
     totalRow: {
-      date: 'Total',
+      ref: 'Total',
+      date: '',
       category: `${filteredExpenses.length} expenses`,
       reason: '',
       amount: expenseTotal,
@@ -753,7 +759,7 @@ function Reports() {
           <div className="rp-filters">
             <input
               className="rp-filter-input rp-filter-input--grow"
-              placeholder="Search reason, category, recorded by…"
+              placeholder="Search ref, reason, category, recorded by…"
               value={expenseFilters.search}
               onChange={(e) => setExpenseFilters((f) => ({ ...f, search: e.target.value }))}
             />
@@ -785,6 +791,7 @@ function Reports() {
                 <table className="rp-table">
                   <thead>
                     <tr>
+                      <th>Ref</th>
                       <th>Date &amp; Time</th>
                       <th>Category</th>
                       <th>Reason</th>
@@ -795,6 +802,7 @@ function Reports() {
                   <tbody>
                     {filteredExpenses.map((e) => (
                       <tr key={e.id}>
+                        <td className="rp-td-meta"><span className="rp-ref">{e.ref || '—'}</span></td>
                         <td className="rp-td-meta">{fmtDateTime(e.date)}</td>
                         <td><span className="rp-cat-pill">{e.category}</span></td>
                         <td className="rp-reason">{e.reason}</td>

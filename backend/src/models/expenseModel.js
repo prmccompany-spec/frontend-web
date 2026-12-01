@@ -1,5 +1,12 @@
 import { query } from '../config/database.js';
 
+const generateExpenseRef = () => {
+  const now = new Date();
+  const date = now.toISOString().slice(0, 10).replace(/-/g, '');
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `EXP-${date}-${rand}`;
+};
+
 // ─── Expense Categories ───────────────────────────────────────────
 
 export const getAllCategories = async () => {
@@ -33,11 +40,12 @@ export const deactivateCategory = async (id) => {
 // ─── Expenses ──────────────────────────────────────────────────────
 
 export const createExpense = async ({ category_id, amount, reason, created_by }) => {
+  const expense_ref = generateExpenseRef();
   const result = await query(
-    'INSERT INTO expenses (category_id, amount, reason, created_by) VALUES (?, ?, ?, ?)',
-    [category_id, amount, reason, created_by]
+    'INSERT INTO expenses (expense_ref, category_id, amount, reason, created_by) VALUES (?, ?, ?, ?, ?)',
+    [expense_ref, category_id, amount, reason, created_by]
   );
-  return result.insertId;
+  return { id: result.insertId, expense_ref };
 };
 
 export const updateExpense = async (id, { category_id, amount, reason }) => {

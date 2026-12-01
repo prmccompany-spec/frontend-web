@@ -7,11 +7,11 @@ const generateRequestNo = () => {
   return `REQ-${date}-${rand}`;
 };
 
-export const createServiceRequest = async ({ service_id, member_id, remarks = null }) => {
+export const createServiceRequest = async ({ service_id, member_id, remarks = null, form_data = null }) => {
   const request_no = generateRequestNo();
   const result = await query(
-    'INSERT INTO service_requests (request_no, service_id, member_id, remarks) VALUES (?, ?, ?, ?)',
-    [request_no, service_id, member_id, remarks]
+    'INSERT INTO service_requests (request_no, service_id, member_id, remarks, form_data) VALUES (?, ?, ?, ?, ?)',
+    [request_no, service_id, member_id, remarks, form_data]
   );
   return { id: result.insertId, request_no };
 };
@@ -19,9 +19,13 @@ export const createServiceRequest = async ({ service_id, member_id, remarks = nu
 export const getRequestById = async (id) => {
   const rows = await query(
     `SELECT sr.*, s.name AS service_name, s.slug AS service_slug,
+       s.form_mode, s.template_id,
+       st.name AS template_name, st.slug AS template_slug,
+       st.html_template, st.fields_schema,
        m.name AS member_name, m.member_id AS member_code
      FROM service_requests sr
      JOIN services s ON sr.service_id = s.id
+     LEFT JOIN service_templates st ON st.id = s.template_id
      JOIN members m ON sr.member_id = m.id
      WHERE sr.id = ?`,
     [id]
@@ -32,6 +36,7 @@ export const getRequestById = async (id) => {
 export const getAllRequests = async () => {
   return await query(
     `SELECT sr.*, s.name AS service_name, s.slug AS service_slug,
+       s.form_mode, s.template_id,
        m.name AS member_name, m.member_id AS member_code,
        ws.step_label AS current_step_label, ut.type_name AS current_step_role
      FROM service_requests sr
@@ -45,7 +50,8 @@ export const getAllRequests = async () => {
 
 export const getRequestsByMember = async (memberId) => {
   return await query(
-    `SELECT sr.*, s.name AS service_name, s.slug AS service_slug
+    `SELECT sr.*, s.name AS service_name, s.slug AS service_slug,
+       s.form_mode, s.template_id
      FROM service_requests sr
      JOIN services s ON sr.service_id = s.id
      WHERE sr.member_id = ?
@@ -56,7 +62,8 @@ export const getRequestsByMember = async (memberId) => {
 
 export const getPendingForUserType = async (userTypeId) => {
   return await query(
-    `SELECT sr.*, s.name AS service_name, m.name AS member_name, m.member_id AS member_code,
+    `SELECT sr.*, s.name AS service_name, s.form_mode, s.template_id,
+       m.name AS member_name, m.member_id AS member_code,
        ws.id AS workflow_step_id, ws.step_label, ws.is_final, ws.can_reject
      FROM service_requests sr
      JOIN services s ON sr.service_id = s.id

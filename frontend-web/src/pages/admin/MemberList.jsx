@@ -311,7 +311,8 @@ function EditModal({ member, userTypes, statuses, gotras, branches, onClose, onS
     setError('');
     setLoading(true);
     try {
-      await updateMember(member.id, toMemberPayload(form));
+      const { member_id: _ignoredMemberId, ...updatePayload } = toMemberPayload(form);
+      await updateMember(member.id, updatePayload);
       if (newPhoto) {
         const fd = new FormData();
         fd.append('photo', newPhoto);
@@ -513,7 +514,7 @@ function EditModal({ member, userTypes, statuses, gotras, branches, onClose, onS
               <div className="ml-form-field">
                 <label className="ml-form-label">Member ID</label>
                 <input className="ml-form-input" name="memberId" value={form.memberId}
-                  onChange={handleChange} />
+                  disabled readOnly />
               </div>
               <div className="ml-form-field">
                 <label className="ml-form-label">Full Name</label>

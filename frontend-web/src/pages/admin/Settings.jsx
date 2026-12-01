@@ -1310,7 +1310,7 @@ const TABS = [
   { key: 'member-status', label: 'Member Status' },
   { key: 'gotra', label: 'Gotra' },
   { key: 'branches', label: 'Branches' },
-  { key: 'payment-gateway', label: 'Payment Gateway' },
+  { key: 'payment-gateway', label: 'Payment Categories' },
   { key: 'expense-categories', label: 'Expense Categories' },
 ];
 

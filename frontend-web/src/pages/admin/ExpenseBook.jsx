@@ -168,6 +168,7 @@ function ExpenseBook() {
     const q = filters.search.toLowerCase();
     return (
       !q ||
+      e.expense_ref?.toLowerCase().includes(q) ||
       e.reason?.toLowerCase().includes(q) ||
       e.category_name?.toLowerCase().includes(q) ||
       e.created_by_name?.toLowerCase().includes(q)
@@ -193,6 +194,7 @@ function ExpenseBook() {
       { label: 'Total', value: `Rs. ${fmt(displayedTotal)}` },
     ],
     columns: [
+      { header: 'Ref', key: 'ref' },
       { header: 'Date & Time', key: 'date' },
       { header: 'Category', key: 'category' },
       { header: 'Reason', key: 'reason' },
@@ -200,6 +202,7 @@ function ExpenseBook() {
       { header: 'Recorded By', key: 'recordedBy' },
     ],
     rows: displayed.map((e) => ({
+      ref: e.expense_ref || '—',
       date: fmtDateTime(e.created_at),
       category: e.category_name,
       reason: e.reason,
@@ -236,7 +239,7 @@ function ExpenseBook() {
       <div className="eb-filters">
         <input
           className="eb-filter-input"
-          placeholder="Search reason / category / recorded by…"
+          placeholder="Search ref / reason / category / recorded by…"
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
         />
@@ -287,6 +290,7 @@ function ExpenseBook() {
             <table className="eb-table">
               <thead>
                 <tr>
+                  <th>Ref</th>
                   <th>Date &amp; Time</th>
                   <th>Category</th>
                   <th>Reason</th>
@@ -298,6 +302,7 @@ function ExpenseBook() {
               <tbody>
                 {displayed.map((e) => (
                   <tr key={e.id}>
+                    <td className="eb-td-meta"><span style={{ fontFamily: 'monospace', fontSize: 12, background: '#f3f4f6', padding: '2px 7px', borderRadius: 5, color: '#555' }}>{e.expense_ref || '—'}</span></td>
                     <td className="eb-td-meta">{fmtDateTime(e.created_at)}</td>
                     <td><span className="eb-cat-pill">{e.category_name}</span></td>
                     <td className="eb-reason">{e.reason}</td>

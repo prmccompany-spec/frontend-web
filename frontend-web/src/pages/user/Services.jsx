@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getServices, getServiceDocuments } from '../../services/serviceService';
 import {
@@ -10,6 +10,7 @@ import {
   rejectRequest,
 } from '../../services/serviceRequestService';
 import ProfileMenu from '../../components/ProfileMenu/ProfileMenu';
+import ServiceTemplateModal from '../../components/ServiceTemplateModal/ServiceTemplateModal';
 import logo from '../../assets/logo.png';
 import { resolveFileUrl } from '../../utils/fileUrl';
 import './Services.css';
@@ -51,6 +52,7 @@ function EmptyState({ icon, title, sub }) {
 function Timeline({ requestId }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showFormModal, setShowFormModal] = useState(false);
 
   useEffect(() => {
     getRequestDetail(requestId)
@@ -83,20 +85,45 @@ function Timeline({ requestId }) {
         ))}
       </div>
 
-      <div className="us-doc-list">
-        <div className="us-doc-list-title">Uploaded Documents</div>
-        {detail.documents.map((d) => (
-          <a
-            key={d.id}
+      {detail.form_mode === 'html_template' && detail.html_template && (
+        <div className="us-doc-list">
+          <div className="us-doc-list-title">Submitted Digital Form</div>
+          <button
+            type="button"
             className="us-doc-link"
-            href={resolveFileUrl(d.file_path)}
-            target="_blank"
-            rel="noreferrer"
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowFormModal(true)}
           >
-            {d.document_type === 'OFFLINE_FORM' ? 'Filled Offline Form' : d.document_name || d.document_type}
-          </a>
-        ))}
-      </div>
+            View / Print Filled Form
+          </button>
+        </div>
+      )}
+
+      {detail.documents.length > 0 && (
+        <div className="us-doc-list">
+          <div className="us-doc-list-title">Uploaded Documents</div>
+          {detail.documents.map((d) => (
+            <a
+              key={d.id}
+              className="us-doc-link"
+              href={resolveFileUrl(d.file_path)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {d.document_type === 'OFFLINE_FORM' ? 'Filled Offline Form' : d.document_name || d.document_type}
+            </a>
+          ))}
+        </div>
+      )}
+
+      {showFormModal && (
+        <ServiceTemplateModal
+          title={`${detail.service_name} — ${detail.request_no}`}
+          htmlTemplate={detail.html_template}
+          formData={detail.form_data}
+          onClose={() => setShowFormModal(false)}
+        />
+      )}
     </div>
   );
 }
@@ -126,9 +153,36 @@ function FileField({ label, required, hint, accept, onChange, file }) {
 }
 
 function ApplyModal({ service, onClose, onSubmitted }) {
+  const isHtmlTemplate = service.form_mode === 'html_template';
+  const fieldsSchema = useMemo(() => {
+    if (!isHtmlTemplate || !service.fields_schema) return [];
+    try {
+      const parsed = typeof service.fields_schema === 'string'
+        ? JSON.parse(service.fields_schema)
+        : service.fields_schema;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }, [isHtmlTemplate, service.fields_schema]);
+
   const [documents, setDocuments] = useState([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [offlineFormFile, setOfflineFormFile] = useState(null);
+  const [templateValues, setTemplateValues] = useState(() => {
+    const init = {};
+    fieldsSchema.forEach((sec) => {
+      (sec.fields || []).forEach((f) => {
+        if (f.type === 'select' && f.options?.length) {
+          init[f.key] = f.options[0];
+        } else {
+          init[f.key] = '';
+        }
+      });
+    });
+    return init;
+  });
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [docFiles, setDocFiles] = useState({});
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -144,7 +198,17 @@ function ApplyModal({ service, onClose, onSubmitted }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!offlineFormFile) return setError('Upload the filled offline form.');
+    if (isHtmlTemplate) {
+      for (const sec of fieldsSchema) {
+        for (const f of sec.fields || []) {
+          if (f.required && !String(templateValues[f.key] ?? '').trim()) {
+            return setError(`Please fill "${f.label}" in ${sec.section}.`);
+          }
+        }
+      }
+    } else if (!offlineFormFile) {
+      return setError('Upload the filled offline form.');
+    }
 
     const missing = documents.filter((d) => d.mandatory && !docFiles[d.id]);
     if (missing.length > 0) {
@@ -155,7 +219,11 @@ function ApplyModal({ service, onClose, onSubmitted }) {
     try {
       const fd = new FormData();
       fd.append('service_id', service.id);
-      fd.append('offline_form', offlineFormFile);
+      if (isHtmlTemplate) {
+        fd.append('form_data', JSON.stringify(templateValues));
+      } else {
+        fd.append('offline_form', offlineFormFile);
+      }
       if (remarks) fd.append('remarks', remarks);
       documents.forEach((d) => {
         if (docFiles[d.id]) fd.append(`document_${d.id}`, docFiles[d.id]);
@@ -171,11 +239,15 @@ function ApplyModal({ service, onClose, onSubmitted }) {
 
   return (
     <div className="us-overlay" onClick={onClose}>
-      <div className="us-modal" onClick={(e) => e.stopPropagation()}>
+      <div className={`us-modal${isHtmlTemplate ? ' us-modal--wide' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="us-modal-header">
           <div>
             <h2 className="us-modal-title">Apply: {service.name}</h2>
-            <p className="us-modal-subtitle">Upload the filled form and required documents</p>
+            <p className="us-modal-subtitle">
+              {isHtmlTemplate
+                ? 'Fill the digital form below and attach any required documents'
+                : 'Upload the filled form and required documents'}
+            </p>
           </div>
           <button className="us-modal-close" onClick={onClose} aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -188,13 +260,53 @@ function ApplyModal({ service, onClose, onSubmitted }) {
           <div className="us-modal-body">
             {error && <div className="us-error">{error}</div>}
 
-            <FileField
-              label="Filled Offline Form (PDF)"
-              required
-              accept="application/pdf"
-              file={offlineFormFile}
-              onChange={(e) => setOfflineFormFile(e.target.files[0] ?? null)}
-            />
+            {isHtmlTemplate ? (
+              <div className="us-tpl-sections">
+                {fieldsSchema.map((sec) => (
+                  <div key={sec.section} className="us-tpl-section">
+                    <div className="us-tpl-section-title">{sec.section}</div>
+                    <div className="us-tpl-grid">
+                      {(sec.fields || []).map((f) => (
+                        <div key={f.key} className="us-field">
+                          <label className="us-label">
+                            {f.label} {f.required && <span className="us-required">*</span>}
+                          </label>
+                          {f.type === 'select' ? (
+                            <select
+                              className="us-input"
+                              value={templateValues[f.key] ?? ''}
+                              onChange={(e) => setTemplateValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                              required={f.required}
+                            >
+                              {(f.options || []).map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type={f.type || 'text'}
+                              className="us-input"
+                              placeholder={f.placeholder || ''}
+                              value={templateValues[f.key] ?? ''}
+                              onChange={(e) => setTemplateValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                              required={f.required}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <FileField
+                label="Filled Offline Form (PDF)"
+                required
+                accept="application/pdf"
+                file={offlineFormFile}
+                onChange={(e) => setOfflineFormFile(e.target.files[0] ?? null)}
+              />
+            )}
 
             {loadingDocs ? (
               <div className="us-state">Loading required documents…</div>
@@ -223,6 +335,17 @@ function ApplyModal({ service, onClose, onSubmitted }) {
           </div>
 
           <div className="us-modal-footer">
+            {isHtmlTemplate && service.html_template && (
+              <button
+                type="button"
+                className="us-btn us-btn--ghost"
+                style={{ marginRight: 'auto' }}
+                onClick={() => setPreviewOpen(true)}
+                disabled={submitting}
+              >
+                Preview Form
+              </button>
+            )}
             <button type="button" className="us-btn us-btn--ghost" onClick={onClose} disabled={submitting}>Cancel</button>
             <button type="submit" className="us-btn us-btn--primary" disabled={submitting || loadingDocs}>
               {submitting ? 'Submitting…' : 'Submit Request'}
@@ -230,6 +353,15 @@ function ApplyModal({ service, onClose, onSubmitted }) {
           </div>
         </form>
       </div>
+
+      {previewOpen && (
+        <ServiceTemplateModal
+          title={`Preview — ${service.name}`}
+          htmlTemplate={service.html_template}
+          formData={templateValues}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -298,7 +430,7 @@ function AvailableServicesTab({ onApplied, onCount }) {
                 </span>
               )}
               <div className="us-service-actions">
-                {s.offline_form_path && (
+                {s.form_mode !== 'html_template' && s.offline_form_path && (
                   <a
                     className="us-btn us-btn--ghost"
                     href={resolveFileUrl(s.offline_form_path)}
@@ -309,7 +441,9 @@ function AvailableServicesTab({ onApplied, onCount }) {
                     Download Form
                   </a>
                 )}
-                <button className="us-btn us-btn--primary" onClick={() => setApplyTarget(s)}>Apply</button>
+                <button className="us-btn us-btn--primary" onClick={() => setApplyTarget(s)}>
+                  {s.form_mode === 'html_template' ? 'Fill Online & Apply' : 'Apply'}
+                </button>
               </div>
             </div>
           ))}

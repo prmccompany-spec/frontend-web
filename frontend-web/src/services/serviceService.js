@@ -1,5 +1,10 @@
 import api from './api';
 
+export const getServiceTemplates = async () => {
+  const res = await api.get('/services/templates');
+  return res.data.data;
+};
+
 export const getServices = async (params = {}) => {
   const res = await api.get('/services', { params });
   return res.data.data;

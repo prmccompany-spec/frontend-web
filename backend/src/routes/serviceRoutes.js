@@ -2,6 +2,7 @@ import express from 'express';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { uploadServiceForm } from '../middleware/upload.js';
 import {
+  listTemplates,
   listServices,
   getService,
   createService,
@@ -19,6 +20,7 @@ const router = express.Router();
 
 // Reads are open — members need to browse/inspect services before logging
 // an application, and the config screens need to pre-fill from the same data.
+router.get('/templates', listTemplates);
 router.get('/', listServices);
 router.get('/:id', getService);
 router.get('/:id/documents', listDocuments);

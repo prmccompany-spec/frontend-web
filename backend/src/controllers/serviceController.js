@@ -1,5 +1,6 @@
 import { asyncHandler } from '../middleware/errorHandler.js';
 import {
+  fetchTemplates,
   fetchServices,
   fetchServiceDetail,
   addService,
@@ -22,6 +23,11 @@ const parseId = (req, res) => {
   }
   return id;
 };
+
+export const listTemplates = asyncHandler(async (req, res) => {
+  const templates = await fetchTemplates();
+  res.json({ success: true, count: templates.length, data: templates });
+});
 
 export const listServices = asyncHandler(async (req, res) => {
   const publishedOnly = req.query.published === 'true';

@@ -1,13 +1,45 @@
 import { jsPDF } from 'jspdf';
-import idFront from '../assets/ID_front.png';
+import logoPng from '../assets/logo.png';
 import idBack from '../assets/ID_Back.png';
 import { resolveFileUrl } from './fileUrl';
 import { loadImage, imageToDataURL } from './imageUtils';
 
 /**
+ * Converts a black-line / white-fill transparent PNG (logo.png) into
+ * crisp pure-white line-art on a fully transparent background so it renders
+ * cleanly over the red ribbon at full print resolution.
+ */
+function logoToWhiteLineArtDataURL(img) {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imageData.data;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    if (a === 0) continue;
+    // Perceived luminance (0 = black line, 255 = white fill)
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    const lineAlpha = Math.round(a * (1 - lum / 255));
+    data[i] = 255;
+    data[i + 1] = 255;
+    data[i + 2] = 255;
+    data[i + 3] = lineAlpha;
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+/**
  * Downloads a two-page PDF ID card for the given member.
- * Page 1: front template with QR code + member name overlaid.
- * Page 2: back template as-is.
+ * Page 1: crisp vector front layout (cream top + red ribbon with white line-art logo
+ *         + English title, bottom red band with member details + QR code).
+ * Page 2: back template (ID_Back.png) as-is.
  */
 export async function downloadMemberIdCard(member) {
   if (!member) throw new Error('No member provided');
@@ -17,27 +49,20 @@ export async function downloadMemberIdCard(member) {
 
   const qrSrc = resolveFileUrl(qrPath);
 
-  // Load all images in parallel
-  const [frontImg, backImg, qrImg] = await Promise.all([
-    loadImage(idFront),
+  const [logoImg, backImg, qrImg] = await Promise.all([
+    loadImage(logoPng),
     loadImage(idBack),
     loadImage(qrSrc),
   ]);
 
-  const frontDataURL = imageToDataURL(frontImg);
+  const whiteLogoDataURL = logoToWhiteLineArtDataURL(logoImg);
   const backDataURL = imageToDataURL(backImg);
   const qrDataURL = imageToDataURL(qrImg);
 
-  // Use front image's natural dimensions to preserve aspect ratio
-  const imgW = frontImg.naturalWidth;
-  const imgH = frontImg.naturalHeight;
-
-  // CR80 card dimensions at 300 DPI → use mm for jsPDF
-  // We'll make the PDF page exactly match the template's aspect ratio.
-  // Standard credit-card ratio ≈ 85.6 × 54 mm; use A6 landscape or custom.
-  // Here we set a custom page size matching the image ratio (max 160 mm wide).
-  const PAGE_W = 160; // mm
-  const PAGE_H = Math.round((imgH / imgW) * PAGE_W * 10) / 10;
+  // Match ID_Back.png aspect ratio (160 mm × 107.3 mm)
+  const PAGE_W = 160;
+  const PAGE_H = Math.round((backImg.naturalHeight / backImg.naturalWidth) * PAGE_W * 10) / 10;
+  const HALF_H = PAGE_H * 0.5;
 
   const pdf = new jsPDF({
     orientation: PAGE_W >= PAGE_H ? 'landscape' : 'portrait',
@@ -45,41 +70,79 @@ export async function downloadMemberIdCard(member) {
     format: [PAGE_W, PAGE_H],
   });
 
-  // ── Page 1: Front ──────────────────────────────────────────────────────────
-  pdf.addImage(frontDataURL, 'PNG', 0, 0, PAGE_W, PAGE_H, undefined, 'FAST');
+  // ── Page 1: Vector Front ───────────────────────────────────────────────────
+  // Top half: warm cream (#fdfbe4)
+  pdf.setFillColor(253, 251, 228);
+  pdf.rect(0, 0, PAGE_W, HALF_H, 'F');
 
-  // Bottom red section layout (side-by-side):
-  //   LEFT  → Member Name + Member ID (white text, left-aligned)
-  //   RIGHT → QR Code
-  const RED_TOP    = PAGE_H * 0.50;          // start of red section
-  const RED_H      = PAGE_H - RED_TOP;       // height of red section
-  const MARGIN     = PAGE_W * 0.05;          // edge padding
+  // Left red ribbon (#cc1414)
+  const ribbonX = 11;
+  const ribbonW = 33;
+  const ribbonH = HALF_H - 5.5;
+  pdf.setFillColor(204, 20, 20);
+  pdf.rect(ribbonX, 0, ribbonW, ribbonH, 'F');
 
-  // QR: sized to fit comfortably inside the red section with padding
-  const QR_SIZE    = Math.min(RED_H * 0.78, PAGE_W * 0.20);
-  const qrX        = PAGE_W - QR_SIZE - MARGIN;
-  const qrY        = RED_TOP + (RED_H - QR_SIZE) / 2;   // vertically centred in red section
+  // High-res white line-art logo centered near bottom of ribbon
+  const logoMaxW = ribbonW - 4.4;
+  const logoH = Math.min(30, logoMaxW * (logoImg.naturalHeight / logoImg.naturalWidth));
+  const logoW = logoH * (logoImg.naturalWidth / logoImg.naturalHeight);
+  const logoX = ribbonX + (ribbonW - logoW) / 2;
+  const logoY = ribbonH - 3.2 - logoH;
+  pdf.addImage(whiteLogoDataURL, 'PNG', logoX, logoY, logoW, logoH, undefined, 'FAST');
 
-  pdf.addImage(qrDataURL, 'PNG', qrX, qrY, QR_SIZE, QR_SIZE, undefined, 'FAST');
+  // English organization heading (#cc1414) aligned beside the ribbon
+  const titleX = ribbonX + ribbonW + 6;
+  const titleBaseY = ribbonH - 2;
+  pdf.setTextColor(204, 20, 20);
+  pdf.setFont('helvetica', 'bold');
 
+  pdf.setFontSize(14);
+  pdf.text('Rajapalayam.', titleX, titleBaseY);
+
+  pdf.setFontSize(15.5);
+  pdf.text("Raju's Mahumai Common Fund", titleX, titleBaseY - 7.2);
+
+  pdf.setFontSize(16);
+  pdf.text('Palayapalayam', titleX, titleBaseY - 14.6);
+
+  // Bottom half: solid red band (#d62323)
+  pdf.setFillColor(214, 35, 35);
+  pdf.rect(0, HALF_H, PAGE_W, PAGE_H - HALF_H, 'F');
+
+  // White rounded QR code box on right
+  const qrBoxSize = 34;
+  const qrPad = 2;
+  const qrBoxX = PAGE_W - 8 - qrBoxSize;
+  const qrBoxY = HALF_H + ((PAGE_H - HALF_H) - qrBoxSize) / 2;
+  pdf.setFillColor(255, 255, 255);
+  pdf.roundedRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 2, 2, 'F');
+  pdf.addImage(
+    qrDataURL,
+    'PNG',
+    qrBoxX + qrPad,
+    qrBoxY + qrPad,
+    qrBoxSize - qrPad * 2,
+    qrBoxSize - qrPad * 2,
+    undefined,
+    'FAST'
+  );
+
+  // Member Name + Member ID on left (white vector text)
   const memberName = member.name || member.memberName || '';
-  const memberId   = member.member_id || member.memberId || '';
-
-  // Text block vertically centred in the red section, left side
-  const fontSize   = 11;                               // pt — single size for both lines
-  const lineGap    = 7;                                // mm between the two lines
-  const ptToMm     = 0.352;
-  const lineH      = fontSize * ptToMm;
-  const blockH     = lineH + lineGap + lineH;
-  const line1Y     = RED_TOP + (RED_H - blockH) / 2 + lineH;
-  const line2Y     = line1Y + lineGap;
-  const textX      = MARGIN;
-  const maxTextW   = qrX - MARGIN * 2;                // never overlaps QR
+  const memberId = String(member.member_id || member.memberId || '');
+  const fontSize = 12;
+  const lineGap = 8;
+  const ptToMm = 0.352;
+  const lineH = fontSize * ptToMm;
+  const blockH = lineH + lineGap + lineH;
+  const line1Y = HALF_H + ((PAGE_H - HALF_H) - blockH) / 2 + lineH;
+  const line2Y = line1Y + lineGap;
+  const textX = 8;
+  const maxTextW = qrBoxX - textX - 6;
 
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(fontSize);
 
-  // Label in normal weight, value in bold — on the same line
   pdf.setFont('helvetica', 'normal');
   pdf.text('Member Name : ', textX, line1Y);
   const labelNameW = pdf.getTextWidth('Member Name : ');
@@ -92,7 +155,7 @@ export async function downloadMemberIdCard(member) {
   pdf.setFont('helvetica', 'bold');
   pdf.text(memberId, textX + labelIdW, line2Y, { maxWidth: maxTextW - labelIdW });
 
-  // ── Page 2: Back ──────────────────────────────────────────────────────────
+  // ── Page 2: Back (Existing ID_Back.png) ────────────────────────────────────
   pdf.addPage([PAGE_W, PAGE_H], PAGE_W >= PAGE_H ? 'landscape' : 'portrait');
   pdf.addImage(backDataURL, 'PNG', 0, 0, PAGE_W, PAGE_H, undefined, 'FAST');
 

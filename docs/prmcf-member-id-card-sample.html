@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRMCF Member ID Card — Sample HTML/CSS Layout</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 28px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* ── Preview Toolbar (hidden when printing) ── */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      width: 100%;
+      max-width: 160mm;
+      background: #ffffff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    }
+
+    .toolbar-info h1 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .toolbar-info p {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    .print-btn {
+      background: #cc1414;
+      color: #ffffff;
+      border: none;
+      border-radius: 7px;
+      padding: 9px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+
+    .print-btn:hover {
+      background: #a80f0f;
+    }
+
+    .card-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #475569;
+      margin-bottom: 6px;
+      width: 160mm;
+    }
+
+    /* ── Card Container (Exact 516:346 aspect ratio = 160mm x 107.3mm) ── */
+    .id-card {
+      width: 160mm;
+      height: 107.3mm;
+      background: #fdfbe4;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* ── FRONT: Top Half (Cream + Red Ribbon + English Title) ── */
+    .front-top {
+      height: 50%;
+      background: #fdfbe4;
+      display: flex;
+      align-items: stretch;
+      padding: 0 6mm 5.5mm 11mm;
+      gap: 6mm;
+    }
+
+    .logo-ribbon {
+      width: 33mm;
+      background: #cc1414;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 3mm 2.2mm 3.2mm;
+      flex-shrink: 0;
+      isolation: isolate;
+    }
+
+    .logo-ribbon img {
+      width: 100%;
+      height: auto;
+      max-height: 30mm;
+      object-fit: contain;
+      /* Invert black lines -> white & white fills -> black, then screen out black so red shows through */
+      filter: invert(1);
+      mix-blend-mode: screen;
+    }
+
+    .org-heading {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding-bottom: 1.5mm;
+      color: #cc1414;
+    }
+
+    .org-heading .line-1 {
+      font-size: 16pt;
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: 0.01em;
+    }
+
+    .org-heading .line-2 {
+      font-size: 15.5pt;
+      font-weight: 800;
+      line-height: 1.22;
+      margin-top: 1mm;
+    }
+
+    .org-heading .line-3 {
+      font-size: 14pt;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-top: 1.2mm;
+    }
+
+    /* ── FRONT: Bottom Half (Red + Member Details + QR Code) ── */
+    .front-bottom {
+      height: 50%;
+      background: #d62323;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8mm;
+      gap: 6mm;
+    }
+
+    .member-details {
+      flex: 1;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      gap: 4.5mm;
+      min-width: 0;
+    }
+
+    .detail-row {
+      font-size: 12pt;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+
+    .detail-label {
+      font-weight: 400;
+      opacity: 0.95;
+    }
+
+    .detail-value {
+      font-weight: 700;
+    }
+
+    .qr-box {
+      width: 34mm;
+      height: 34mm;
+      background: #ffffff;
+      padding: 2mm;
+      border-radius: 2mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .qr-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ── BACK: Existing ID_Back.png ── */
+    .id-card-back img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* ── Print Styles ── */
+    @page {
+      size: 160mm 107.3mm;
+      margin: 0;
+    }
+
+    @media print {
+      body {
+        background: none;
+        padding: 0;
+        gap: 0;
+      }
+
+      .toolbar,
+      .card-label {
+        display: none !important;
+      }
+
+      .id-card {
+        box-shadow: none;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .id-card:last-of-type {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <div class="toolbar-info">
+      <h1>PRMCF Member ID Card — HTML/CSS Sample</h1>
+      <p>Front uses crisp vector HTML/CSS + high-res logo.png; Back uses ID_Back.png</p>
+    </div>
+    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+
+  <!-- PAGE 1: FRONT -->
+  <div class="card-label">Page 1 — Front (HTML/CSS Vector Layout)</div>
+  <div class="id-card">
+    <div class="front-top">
+      <div class="logo-ribbon">
+        <img src="../frontend-web/src/assets/logo.png" alt="PRMCF Emblem" />
+      </div>
+      <div class="org-heading">
+        <div class="line-1">Palayapalayam</div>
+        <div class="line-2">Raju's Mahumai Common Fund</div>
+        <div class="line-3">Rajapalayam.</div>
+      </div>
+    </div>
+
+    <div class="front-bottom">
+      <div class="member-details">
+        <div class="detail-row">
+          <span class="detail-label">Member Name : </span>
+          <span class="detail-value">K.G. Prakash Raja</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Member ID : </span>
+          <span class="detail-value">1</span>
+        </div>
+      </div>
+
+      <div class="qr-box" title="Sample Member QR Code">
+        <!-- Sample SVG QR code for offline preview -->
+        <svg viewBox="0 0 29 29" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+          <rect width="29" height="29" fill="#ffffff"/>
+          <path fill="#000000" d="M2 2h7v7H2zM3 3v5h5V3zM4 4h3v3H4z M20 2h7v7h-7zM21 3v5h5V3zM22 4h3v3h-3z M2 20h7v7H2zM3 21v5h5v-5zM4 22h3v3H4z M11 2h2v2h-2zM15 2h3v1h-3zM12 5h2v2h-2zM16 4h2v3h-2zM11 8h4v1h-4zM17 8h1v3h-1z M2 11h3v2H2zM7 11h2v3H7zM11 11h3v3h-3zM16 12h3v2h-3zM21 11h2v2h-2zM25 11h2v3h-2z M3 15h3v2H3zM9 14h1v3H9zM13 15h2v2h-2zM18 14h2v3h-2zM22 15h3v2h-3z M11 18h3v1h-3zM16 18h2v2h-2zM20 18h3v1h-3zM25 18h2v2h-2z M11 21h2v3h-2zM15 21h4v2h-4zM21 21h2v2h-2zM24 22h3v2h-3z M13 25h3v2h-3zM18 24h2v3h-2zM22 25h2v2h-2zM26 25h1v2h-1z"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: BACK -->
+  <div class="card-label">Page 2 — Back (Existing ID_Back.png)</div>
+  <div class="id-card id-card-back">
+    <img src="../frontend-web/src/assets/ID_Back.png" alt="PRMCF ID Card Back" />
+  </div>
+
+</body>
+</html>

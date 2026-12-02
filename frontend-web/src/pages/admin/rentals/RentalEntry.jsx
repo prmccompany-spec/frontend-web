@@ -92,12 +92,13 @@ function RentalEntry() {
       if (!product) return '';
 
       const rate = product[`${rateType}_rate`];
-      if (!rate || !product.day_rate) return '';
+      if (!rate) return '';
 
       const ms = end - start;
       const units = Math.max(Math.ceil(ms / MS_PER_UNIT[rateType]), 1);
       const qty = Math.max(1, Number(quantity) || 1);
-      const computed = Math.max(units * Number(rate) * qty, Number(product.day_rate) * qty);
+      const dayFloor = product.day_rate ? Number(product.day_rate) * qty : 0;
+      const computed = Math.max(units * Number(rate) * qty, dayFloor);
       return computed.toFixed(2);
     },
     [form.start_date, form.end_date, products]
@@ -460,7 +461,7 @@ function RentalEntry() {
                   <div className="re-search-box">
                     <input
                       className="re-form-input"
-                      placeholder="Type member name or ID (e.g. PRM00125)..."
+                      placeholder="Type member name or ID (e.g. 125)..."
                       value={memberSearch}
                       onChange={(e) => {
                         setMemberSearch(e.target.value);

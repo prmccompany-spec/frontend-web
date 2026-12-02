@@ -685,20 +685,6 @@ function Services() {
 
   return (
     <div className="us-root">
-      <header className="us-header">
-        <div className="us-header-brand" onClick={() => navigate('/dashboard')}>
-          <img src={logo} alt="PRMCF" className="us-header-logo" />
-          <div>
-            <div className="us-header-name">PRMCF</div>
-            <div className="us-header-sub">Offline Services</div>
-          </div>
-        </div>
-        <nav className="us-header-nav">
-          <button className="us-nav-btn" onClick={() => navigate('/dashboard')}>Dashboard</button>
-          <ProfileMenu />
-        </nav>
-      </header>
-
       <div className="us-content">
         <div className="us-page-head">
           <h1 className="us-page-title">Offline Services</h1>

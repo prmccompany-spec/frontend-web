@@ -171,10 +171,19 @@
   display: flex;
   gap: 8px;
   align-items: center;
+  max-width: 100%;
 }
 
 .sf-template-row .sf-input {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.sf-template-row .sf-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .sf-template-desc {

@@ -112,7 +112,7 @@ function RegisterPage() {
             <div className="rp-grid-2">
               <div className="rp-field">
                 <label className="rp-label">Members ID</label>
-                <input className="rp-input" name="memberId" placeholder="e.g. PRMC-0001"
+                <input className="rp-input" name="memberId" placeholder="e.g. 1"
                   value={form.memberId} onChange={handleChange} required />
               </div>
               <div className="rp-field">

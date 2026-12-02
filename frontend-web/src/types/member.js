@@ -13,7 +13,7 @@ export const MEMBER_FIELDS_REQUIRED = false;
 
 /**
  * @typedef {Object} MemberFormState
- * @property {string} memberId        - Unique member identifier (e.g. PRMC-0001)
+ * @property {string} memberId        - Unique member identifier (e.g. 1)
  * @property {string} userTypeId      - FK to user_types.id
  * @property {string} name            - Full name
  * @property {string} gotraId         - FK to gotras.id

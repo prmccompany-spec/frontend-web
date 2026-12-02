@@ -12,11 +12,10 @@ const fail = (message, statusCode) => {
   throw error;
 };
 
-// day_rate is the floor for every rental regardless of tier chosen, so it's
-// mandatory. month_rate/year_rate are optional — a product can be day-only.
+// day_rate, month_rate, and year_rate are all optional; when provided they must be positive.
 const validateRates = ({ day_rate, month_rate, year_rate }) => {
-  if (day_rate === undefined || day_rate === null || day_rate === '' || Number(day_rate) <= 0) {
-    fail('day_rate is required and must be a positive number', 400);
+  if (day_rate !== undefined && day_rate !== null && day_rate !== '' && Number(day_rate) <= 0) {
+    fail('day_rate must be a positive number', 400);
   }
   if (month_rate !== undefined && month_rate !== null && month_rate !== '' && Number(month_rate) <= 0) {
     fail('month_rate must be a positive number', 400);
@@ -48,7 +47,7 @@ export const addRentalProduct = async (data) => {
     name: data.name.trim(),
     description: data.description || null,
     total_quantity: totalQuantity,
-    day_rate: Number(data.day_rate),
+    day_rate: data.day_rate ? Number(data.day_rate) : null,
     month_rate: data.month_rate ? Number(data.month_rate) : null,
     year_rate: data.year_rate ? Number(data.year_rate) : null,
   });
@@ -68,7 +67,7 @@ export const modifyRentalProduct = async (id, data) => {
     name: data.name.trim(),
     description: data.description || null,
     total_quantity: totalQuantity,
-    day_rate: Number(data.day_rate),
+    day_rate: data.day_rate ? Number(data.day_rate) : null,
     month_rate: data.month_rate ? Number(data.month_rate) : null,
     year_rate: data.year_rate ? Number(data.year_rate) : null,
   });

@@ -823,3 +823,10 @@ ALTER TABLE expenses ADD UNIQUE INDEX uniq_expense_ref (expense_ref);
 -- Allows pending dues to be waived with mandatory notes.
 ALTER TABLE pending_payments
   MODIFY COLUMN status ENUM('pending', 'paid', 'waived') NOT NULL DEFAULT 'pending';
+
+-- ============================================================
+-- RENTAL PRODUCTS OPTIONAL DAY RATE
+-- ============================================================
+-- Allows day_rate to be optional when creating/editing rental products.
+ALTER TABLE rental_products
+  MODIFY COLUMN day_rate DECIMAL(10,2) NULL;

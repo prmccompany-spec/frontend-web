@@ -5,6 +5,7 @@ import { getMembers } from '../../../services/memberService';
 import { matchesIdOrText, sortByMemberId } from '../../../utils/memberSearch';
 import { showToast } from '../../../components/Toast/toastBus';
 import ReceiptModal from '../../../components/ReceiptModal/ReceiptModal';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
 import { useAuth } from '../../../context/AuthContext';
 import './RentalEntry.css';
 
@@ -68,6 +69,7 @@ function RentalEntry() {
   const [error, setError] = useState('');
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [receiptRental, setReceiptRental] = useState(null);
+  const [confirmConfig, setConfirmConfig] = useState(null);
 
   useEffect(() => {
     getRentalProducts({ active: true }).then(setProducts).catch(() => {});
@@ -237,69 +239,104 @@ function RentalEntry() {
     if (advNum < 0) return setError('Advance amount cannot be negative.');
     if (advNum > totalAmount) return setError('Advance amount cannot exceed the total rental amount.');
 
-    setSubmitting(true);
-    try {
-      const itemsWithDetails = items.map((i) => {
-        const prod = products.find((p) => String(p.id) === String(i.product_id));
-        return {
-          product_id: Number(i.product_id),
-          product_name: prod?.name || 'Product',
-          quantity: Number(i.quantity) || 1,
-          rate_type: i.rate_type || 'day',
-          rate_amount: prod ? Number(prod[`${i.rate_type}_rate`] || 0) : 0,
-          amount: Number(i.amount) || 0,
-        };
-      });
-
-      // Embed item metadata into notes as a guaranteed fallback across restarts/DB tables
-      const metaTag = `[[ITEMS:${JSON.stringify(itemsWithDetails)}]]`;
-      const combinedNotes = form.notes ? `${form.notes.trim()}\n${metaTag}` : metaTag;
-
-      const payload = {
-        items: itemsWithDetails,
-        member_id: form.renterType === 'member' ? form.member_id : null,
-        renter_name: form.renterType === 'guest' ? form.renter_name.trim() : null,
-        start_date: form.start_date,
-        end_date: form.end_date,
-        advance_amount: advNum,
-        advance_payment_type: advNum > 0 ? form.advance_payment_type : null,
-        collected_by: user.id,
-        collected_by_type: collectorType,
-        notes: combinedNotes,
+    const itemsWithDetails = items.map((i) => {
+      const prod = products.find((p) => String(p.id) === String(i.product_id));
+      return {
+        product_id: Number(i.product_id),
+        product_name: prod?.name || 'Product',
+        quantity: Number(i.quantity) || 1,
+        rate_type: i.rate_type || 'day',
+        rate_amount: prod ? Number(prod[`${i.rate_type}_rate`] || 0) : 0,
+        amount: Number(i.amount) || 0,
       };
+    });
 
-      const result = await createRental(payload);
-      showToast(`Rental booked successfully! Reference: ${result.rental_ref}`, 'success');
+    // Embed item metadata into notes as a guaranteed fallback across restarts/DB tables
+    const metaTag = `[[ITEMS:${JSON.stringify(itemsWithDetails)}]]`;
+    const combinedNotes = form.notes ? `${form.notes.trim()}\n${metaTag}` : metaTag;
 
-      // Use itemsWithDetails so all products and quantities are guaranteed to display in receipt
-      const fullRental = {
-        ...(result.data || {}),
-        ...payload,
-        id: result.id || result.data?.id,
-        rental_ref: result.rental_ref || result.data?.rental_ref,
-        member_name: form.renterType === 'member'
-          ? (members.find((m) => String(m.id) === String(form.member_id))?.name || form.memberDisplay)
-          : form.renter_name,
-        member_code: form.renterType === 'member'
-          ? (members.find((m) => String(m.id) === String(form.member_id))?.member_id || '')
-          : '',
-        status: 'active',
-        amount: totalAmount,
-        advance_amount: advNum,
-        advance_payment_type: advNum > 0 ? form.advance_payment_type : null,
-        items: (result.data?.items && result.data.items.length > 1) ? result.data.items : itemsWithDetails,
-        items_summary: itemsWithDetails.map((i) => `${i.quantity}x ${i.product_name}`).join(', '),
-      };
+    const payload = {
+      items: itemsWithDetails,
+      member_id: form.renterType === 'member' ? form.member_id : null,
+      renter_name: form.renterType === 'guest' ? form.renter_name.trim() : null,
+      start_date: form.start_date,
+      end_date: form.end_date,
+      advance_amount: advNum,
+      advance_payment_type: advNum > 0 ? form.advance_payment_type : null,
+      collected_by: user.id,
+      collected_by_type: collectorType,
+      notes: combinedNotes,
+    };
 
-      setBookingSuccess(fullRental);
-      setReceiptRental(fullRental);
-      setSubmitting(false);
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to record rental.';
-      setError(msg);
-      showToast(msg, 'error');
-      setSubmitting(false);
-    }
+    const renterLabel = form.renterType === 'member'
+      ? (members.find((m) => String(m.id) === String(form.member_id))?.name || form.memberDisplay || 'Member')
+      : form.renter_name.trim();
+    const itemsSummary = itemsWithDetails.map((i) => `${i.quantity}x ${i.product_name}`).join(', ');
+    const balance = Math.max(0, totalAmount - advNum);
+
+    setConfirmConfig({
+      title: 'Confirm Rental Booking',
+      subtitle: 'Verify the rental and payment details before booking.',
+      confirmLabel: 'Confirm & Book Rental',
+      successTitle: 'Rental Booked!',
+      successSubtitle: advNum > 0
+        ? `Advance ₹${advNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })} recorded.`
+        : 'Rental booking created successfully.',
+      details: [
+        { label: 'Renter', value: renterLabel },
+        { label: 'Items', value: itemsSummary },
+        { label: 'Total Rental', value: `₹${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+        {
+          label: 'Advance Paid',
+          value: advNum > 0
+            ? `₹${advNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${form.advance_payment_type === 'qr' ? 'QR Code' : 'Cash'})`
+            : '₹0.00',
+          highlight: advNum > 0,
+        },
+        { label: 'Balance Due', value: `₹${balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+      ],
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const result = await createRental(payload);
+          showToast(`Rental booked successfully! Reference: ${result.rental_ref}`, 'success');
+
+          // Use itemsWithDetails so all products and quantities are guaranteed to display in receipt
+          const fullRental = {
+            ...(result.data || {}),
+            ...payload,
+            id: result.id || result.data?.id,
+            rental_ref: result.rental_ref || result.data?.rental_ref,
+            member_name: form.renterType === 'member'
+              ? (members.find((m) => String(m.id) === String(form.member_id))?.name || form.memberDisplay)
+              : form.renter_name,
+            member_code: form.renterType === 'member'
+              ? (members.find((m) => String(m.id) === String(form.member_id))?.member_id || '')
+              : '',
+            status: 'active',
+            amount: totalAmount,
+            advance_amount: advNum,
+            advance_payment_type: advNum > 0 ? form.advance_payment_type : null,
+            items: (result.data?.items && result.data.items.length > 1) ? result.data.items : itemsWithDetails,
+            items_summary: itemsSummary,
+          };
+          return fullRental;
+        } catch (err) {
+          const msg = err.response?.data?.message || 'Failed to record rental.';
+          setError(msg);
+          showToast(msg, 'error');
+          throw err;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+      onAfterSuccess: (fullRental) => {
+        if (fullRental) {
+          setBookingSuccess(fullRental);
+          setReceiptRental(fullRental);
+        }
+      },
+    });
   };
 
   return (
@@ -740,6 +777,18 @@ function RentalEntry() {
           onClose={() => setReceiptRental(null)}
         />
       )}
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onAfterSuccess={confirmConfig?.onAfterSuccess}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

@@ -2,8 +2,10 @@ import express from 'express';
 import {
   listPendingPayments,
   createPendingPayment,
+  createBulkPendingPayments,
   updatePendingPayment,
   deletePendingPayment,
+  waivePendingPayment,
 } from '../controllers/pendingPaymentController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 
@@ -18,6 +20,8 @@ router.use(authMiddleware);
 
 router.get('/', listPendingPayments);
 router.post('/', createPendingPayment);
+router.post('/bulk', createBulkPendingPayments);
+router.patch('/:id/waive', waivePendingPayment);
 router.put('/:id', updatePendingPayment);
 router.delete('/:id', deletePendingPayment);
 

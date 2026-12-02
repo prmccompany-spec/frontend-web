@@ -39,6 +39,10 @@ export const getPendingPayments = (memberId, status) =>
 
 export const createPendingPayment = (data) => api.post('/pending-payments', data);
 
+export const createBulkPendingPayments = (data) => api.post('/pending-payments/bulk', data);
+
+export const waivePendingPayment = (id, notes) => api.patch(`/pending-payments/${id}/waive`, { notes });
+
 export const updatePendingPayment = (id, data) => api.put(`/pending-payments/${id}`, data);
 
 export const deletePendingPayment = (id) => api.delete(`/pending-payments/${id}`);

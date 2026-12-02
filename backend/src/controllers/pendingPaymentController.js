@@ -1,10 +1,12 @@
 import { asyncHandler } from '../middleware/errorHandler.js';
 import {
   addPendingPayment,
+  addBulkPendingPayments,
   fetchPendingPaymentsForMember,
   fetchAllPendingPayments,
   modifyPendingPayment,
   removePendingPayment,
+  waivePendingPaymentRecord,
 } from '../services/pendingPaymentService.js';
 
 export const listPendingPayments = asyncHandler(async (req, res) => {
@@ -26,6 +28,24 @@ export const listPendingPayments = asyncHandler(async (req, res) => {
 export const createPendingPayment = asyncHandler(async (req, res) => {
   const id = await addPendingPayment(req.body);
   res.status(201).json({ success: true, message: 'Pending payment created successfully', id });
+});
+
+export const createBulkPendingPayments = asyncHandler(async (req, res) => {
+  const result = await addBulkPendingPayments(req.body);
+  res.status(201).json({
+    success: true,
+    message: `Assigned due to ${result.count} member${result.count !== 1 ? 's' : ''} successfully`,
+    ...result,
+  });
+});
+
+export const waivePendingPayment = asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id || Number.isNaN(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid pending payment ID' });
+  }
+  const result = await waivePendingPaymentRecord(id, req.body?.notes);
+  res.json({ success: true, message: 'Due waived successfully', data: result });
 });
 
 export const updatePendingPayment = asyncHandler(async (req, res) => {

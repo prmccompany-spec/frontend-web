@@ -816,3 +816,10 @@ UPDATE expenses
   WHERE expense_ref IS NULL;
 ALTER TABLE expenses MODIFY COLUMN expense_ref VARCHAR(30) NOT NULL;
 ALTER TABLE expenses ADD UNIQUE INDEX uniq_expense_ref (expense_ref);
+
+-- ============================================================
+-- PENDING PAYMENTS WAIVER STATUS
+-- ============================================================
+-- Allows pending dues to be waived with mandatory notes.
+ALTER TABLE pending_payments
+  MODIFY COLUMN status ENUM('pending', 'paid', 'waived') NOT NULL DEFAULT 'pending';

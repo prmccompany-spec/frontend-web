@@ -1,0 +1,308 @@
+.pcm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 11000;
+  animation: pcmFadeIn 0.18s ease-out;
+}
+
+@keyframes pcmFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.pcm-modal {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  animation: pcmPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pcm-modal--success {
+  max-width: 360px;
+}
+
+@keyframes pcmPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pcm-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.pcm-header-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pcm-header-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.pcm-header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pcm-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.pcm-subtitle {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.pcm-close {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 22px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.pcm-close:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.pcm-body {
+  padding: 16px 20px;
+}
+
+.pcm-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pcm-summary-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 6px 14px;
+}
+
+.pcm-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px dashed #e2e8f0;
+  font-size: 13px;
+}
+
+.pcm-summary-row:last-child {
+  border-bottom: none;
+}
+
+.pcm-summary-label {
+  color: #64748b;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.pcm-summary-value {
+  color: #0f172a;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.pcm-summary-row--highlight .pcm-summary-label {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.pcm-summary-row--highlight .pcm-summary-value {
+  color: #047857;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pcm-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px 18px;
+  background: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+}
+
+.pcm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s, opacity 0.15s;
+}
+
+.pcm-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.pcm-btn--cancel {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.pcm-btn--cancel:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.pcm-btn--confirm {
+  background: #142b55;
+  color: #ffffff;
+}
+
+.pcm-btn--confirm:hover:not(:disabled) {
+  background: #1e3a6e;
+}
+
+.pcm-btn--done {
+  background: #10b981;
+  color: #ffffff;
+  min-width: 110px;
+}
+
+.pcm-btn--done:hover {
+  background: #059669;
+}
+
+.pcm-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: pcmSpin 0.65s linear infinite;
+}
+
+@keyframes pcmSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Success Tick Animation View */
+.pcm-success-view {
+  padding: 30px 24px 26px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pcm-tick-wrap {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: #ecfdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  animation: pcmTickPulse 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes pcmTickPulse {
+  0% { transform: scale(0.6); opacity: 0; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.pcm-tick-svg {
+  width: 60px;
+  height: 60px;
+}
+
+.pcm-tick-circle {
+  stroke: #10b981;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 176;
+  stroke-dashoffset: 176;
+  animation: pcmDrawCircle 0.42s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.pcm-tick-check {
+  stroke: #059669;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: pcmDrawCheck 0.32s 0.28s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+@keyframes pcmDrawCircle {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes pcmDrawCheck {
+  to { stroke-dashoffset: 0; }
+}
+
+.pcm-success-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #065f46;
+}
+
+.pcm-success-sub {
+  margin: 6px 0 18px;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.4;
+}

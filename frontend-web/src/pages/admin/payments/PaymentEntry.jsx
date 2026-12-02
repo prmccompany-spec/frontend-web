@@ -1,10 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { getCategories, createPayment, collectDues, getPayments, getPaymentById } from '../../../services/paymentService';
 import { getMembers, getPendingPayments } from '../../../services/memberService';
 import { matchesIdOrText, sortByMemberId } from '../../../utils/memberSearch';
 import { showToast } from '../../../components/Toast/toastBus';
 import { useAuth } from '../../../context/AuthContext';
 import ReceiptModal from '../../../components/ReceiptModal/ReceiptModal';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
 import './PaymentEntry.css';
 
 // Local calendar date, not UTC — toISOString() converts to UTC first, so
@@ -24,6 +26,9 @@ const fmtDate = (d) =>
 
 function PaymentEntry() {
   const { user } = useAuth();
+  const location = useLocation();
+  const prefillRef = useRef(location.state || null);
+  const pendingDueIdRef = useRef(location.state?.dueId || null);
   const [categories, setCategories] = useState([]);
   const [members, setMembers] = useState([]);
   const [memberSearch, setMemberSearch] = useState('');
@@ -43,6 +48,8 @@ function PaymentEntry() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [receiptPayment, setReceiptPayment] = useState(null);
+  const [confirmConfig, setConfirmConfig] = useState(null);
+  const [orphanGuard, setOrphanGuard] = useState(null);
 
   // ── Selected member's dues + payment history panel ──
   const [memberDues, setMemberDues] = useState([]);
@@ -54,7 +61,24 @@ function PaymentEntry() {
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => {});
-    getMembers().then((res) => setMembers(res.data?.data ?? [])).catch(() => {});
+    getMembers()
+      .then((res) => {
+        const list = res.data?.data ?? [];
+        setMembers(list);
+        const prefillMemberId = prefillRef.current?.memberId;
+        if (prefillMemberId) {
+          const m = list.find((item) => Number(item.id) === Number(prefillMemberId));
+          if (m) {
+            setForm((f) => ({
+              ...f,
+              member_id: m.id,
+              memberDisplay: `${m.name} (${m.member_id})`,
+            }));
+          }
+          prefillRef.current = null;
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const collectorLabel = user?.account_type === 'staff'
@@ -74,8 +98,16 @@ function PaymentEntry() {
       getPayments({ member_id: memberId }),
     ])
       .then(([duesRes, historyRes]) => {
-        setMemberDues(duesRes.data.data ?? []);
+        const duesList = duesRes.data.data ?? [];
+        setMemberDues(duesList);
         setMemberHistory(historyRes.data ?? []);
+        if (pendingDueIdRef.current) {
+          const targetId = Number(pendingDueIdRef.current);
+          if (duesList.some((d) => Number(d.id) === targetId)) {
+            setSelectedDueIds([targetId]);
+          }
+          pendingDueIdRef.current = null;
+        }
       })
       .catch(() => {
         setMemberDues([]);
@@ -96,41 +128,66 @@ function PaymentEntry() {
   const dueTotal = (ids) =>
     memberDues.filter((d) => ids.includes(d.id)).reduce((s, d) => s + Number(d.amount), 0);
 
-  const handleCollectDues = async (ids) => {
+  const handleCollectDues = (ids) => {
     setCollectError('');
     if (!form.member_id) return setCollectError('Select a member first.');
     if (!user?.id) return setCollectError('Sign in again to identify who collected the payment.');
     if (ids.length === 0) return;
 
-    setCollecting(true);
-    try {
-      const res = await collectDues({
-        member_id: form.member_id,
-        pending_payment_ids: ids,
-        collected_by: user.id,
-        collected_by_type: collectorType,
-        payment_date: form.payment_date,
-        payment_type: form.payment_type,
-        notes: form.notes || null,
-      });
-      showToast(`Cleared ${ids.length} due${ids.length !== 1 ? 's' : ''} successfully.`, 'success');
-      setSelectedDueIds([]);
-      loadMemberPanel(form.member_id);
-      if (res?.payments?.length > 0) {
+    const selectedDues = memberDues.filter((d) => ids.includes(d.id));
+    const total = dueTotal(ids);
+    const dueTitles = selectedDues.map((d) => d.title).join(', ');
+
+    setConfirmConfig({
+      title: 'Confirm Clear Due',
+      subtitle: 'Verify the due details before recording collection.',
+      confirmLabel: 'Confirm & Clear Due',
+      successTitle: 'Due Cleared!',
+      successSubtitle: `${ids.length} due${ids.length !== 1 ? 's' : ''} cleared (₹${fmt(total)}).`,
+      details: [
+        { label: 'Member', value: form.memberDisplay || 'Selected Member' },
+        { label: 'Dues', value: `${ids.length} item${ids.length !== 1 ? 's' : ''}${dueTitles ? ` (${dueTitles})` : ''}` },
+        { label: 'Payment Mode', value: form.payment_type === 'qr' ? 'QR Code' : 'Cash' },
+        { label: 'Payment Date', value: fmtDate(form.payment_date) },
+        { label: 'Total Amount', value: `₹${fmt(total)}`, highlight: true },
+      ],
+      onConfirm: async () => {
+        setCollecting(true);
         try {
-          const firstPayment = await getPaymentById(res.payments[0].id);
-          if (firstPayment) setReceiptPayment(firstPayment);
-        } catch (receiptErr) {
-          console.error('Failed to load receipt:', receiptErr);
+          const res = await collectDues({
+            member_id: form.member_id,
+            pending_payment_ids: ids,
+            collected_by: user.id,
+            collected_by_type: collectorType,
+            payment_date: form.payment_date,
+            payment_type: form.payment_type,
+            notes: form.notes || null,
+          });
+          showToast(`Cleared ${ids.length} due${ids.length !== 1 ? 's' : ''} successfully.`, 'success');
+          setSelectedDueIds([]);
+          loadMemberPanel(form.member_id);
+          if (res?.payments?.length > 0) {
+            try {
+              const firstPayment = await getPaymentById(res.payments[0].id);
+              return firstPayment || null;
+            } catch (receiptErr) {
+              console.error('Failed to load receipt:', receiptErr);
+            }
+          }
+          return null;
+        } catch (err) {
+          const msg = err.response?.data?.message || 'Failed to clear due(s).';
+          setCollectError(msg);
+          showToast(msg, 'error');
+          throw err;
+        } finally {
+          setCollecting(false);
         }
-      }
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to clear due(s).';
-      setCollectError(msg);
-      showToast(msg, 'error');
-    } finally {
-      setCollecting(false);
-    }
+      },
+      onAfterSuccess: (firstPayment) => {
+        if (firstPayment) setReceiptPayment(firstPayment);
+      },
+    });
   };
 
   const filteredMembers = sortByMemberId(
@@ -154,7 +211,70 @@ function PaymentEntry() {
     }));
   };
 
-  const handleSubmit = async (e) => {
+  const openRecordConfirm = (snapshot, catName) => {
+    setConfirmConfig({
+      title: 'Confirm Record Payment',
+      subtitle: 'Verify the payment details before saving.',
+      confirmLabel: 'Confirm Payment',
+      successTitle: 'Payment Recorded!',
+      successSubtitle: `₹${fmt(snapshot.amount)} recorded for ${snapshot.memberDisplay || 'member'}.`,
+      details: [
+        { label: 'Member', value: snapshot.memberDisplay || 'Selected Member' },
+        { label: 'Category', value: catName },
+        { label: 'Payment Mode', value: snapshot.payment_type === 'qr' ? 'QR Code' : 'Cash' },
+        { label: 'Payment Date', value: fmtDate(snapshot.payment_date) },
+        ...(snapshot.notes ? [{ label: 'Notes', value: snapshot.notes }] : []),
+        { label: 'Amount', value: `₹${fmt(snapshot.amount)}`, highlight: true },
+      ],
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const res = await createPayment({
+            member_id: snapshot.member_id,
+            category_id: Number(snapshot.category_id),
+            amount: Number(snapshot.amount),
+            payment_date: snapshot.payment_date,
+            payment_type: snapshot.payment_type,
+            collected_by: user.id,
+            collected_by_type: collectorType,
+            notes: snapshot.notes || null,
+          });
+          setResult(res);
+          showToast('Payment recorded successfully.', 'success');
+          let fullPayment = null;
+          try {
+            if (res?.id) {
+              fullPayment = await getPaymentById(res.id);
+            }
+          } catch (receiptErr) {
+            console.error('Failed to load receipt:', receiptErr);
+          }
+          setForm({
+            member_id: '',
+            memberDisplay: '',
+            category_id: '',
+            amount: '',
+            payment_date: today(),
+            payment_type: 'cash',
+            notes: '',
+          });
+          return fullPayment;
+        } catch (err) {
+          const msg = err.response?.data?.message || 'Failed to record payment.';
+          setError(msg);
+          showToast(msg, 'error');
+          throw err;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+      onAfterSuccess: (fullPayment) => {
+        if (fullPayment) setReceiptPayment(fullPayment);
+      },
+    });
+  };
+
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
     setResult(null);
@@ -164,44 +284,22 @@ function PaymentEntry() {
     if (!form.category_id) return setError('Please select a payment category.');
     if (!form.amount || Number(form.amount) <= 0) return setError('Enter a valid amount.');
 
-    setSubmitting(true);
-    try {
-      const res = await createPayment({
-        member_id: form.member_id,
-        category_id: Number(form.category_id),
-        amount: Number(form.amount),
-        payment_date: form.payment_date,
-        payment_type: form.payment_type,
-        collected_by: user.id,
-        collected_by_type: collectorType,
-        notes: form.notes || null,
+    const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
+    const snapshot = { ...form };
+
+    const matchingDues = memberDues.filter(
+      (d) => Number(d.category_id) === Number(snapshot.category_id)
+    );
+    if (matchingDues.length > 0) {
+      setOrphanGuard({
+        snapshot,
+        catName,
+        matchingDues,
       });
-      setResult(res);
-      showToast('Payment recorded successfully.', 'success');
-      try {
-        if (res?.id) {
-          const fullPayment = await getPaymentById(res.id);
-          if (fullPayment) setReceiptPayment(fullPayment);
-        }
-      } catch (receiptErr) {
-        console.error('Failed to load receipt:', receiptErr);
-      }
-      setForm({
-        member_id: '',
-        memberDisplay: '',
-        category_id: '',
-        amount: '',
-        payment_date: today(),
-        payment_type: 'cash',
-        notes: '',
-      });
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to record payment.';
-      setError(msg);
-      showToast(msg, 'error');
-    } finally {
-      setSubmitting(false);
+      return;
     }
+
+    openRecordConfirm(snapshot, catName);
   };
 
   return (
@@ -476,6 +574,73 @@ function PaymentEntry() {
           onClose={() => setReceiptPayment(null)}
         />
       )}
+      {orphanGuard && (
+        <div className="pe-guard-overlay" onClick={() => setOrphanGuard(null)}>
+          <div className="pe-guard-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pe-guard-header">
+              <h2 className="pe-guard-title">Open Pending Due Found</h2>
+              <button type="button" className="pe-guard-close" onClick={() => setOrphanGuard(null)} aria-label="Close">×</button>
+            </div>
+            <div className="pe-guard-body">
+              <p className="pe-guard-text">
+                This member already has <strong>{orphanGuard.matchingDues.length}</strong> pending due{orphanGuard.matchingDues.length !== 1 ? 's' : ''} under <strong>{orphanGuard.catName}</strong>. Recording a separate payment will leave {orphanGuard.matchingDues.length !== 1 ? 'those dues' : 'that due'} marked as <strong>Pending</strong>.
+              </p>
+              <ul className="pe-guard-list">
+                {orphanGuard.matchingDues.map((d) => (
+                  <li key={d.id}>
+                    <span>{d.title}</span>
+                    <span>₹{fmt(d.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="pe-guard-footer">
+              <button
+                type="button"
+                className="pe-guard-btn pe-guard-btn--ghost"
+                onClick={() => setOrphanGuard(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="pe-guard-btn pe-guard-btn--secondary"
+                onClick={() => {
+                  const { snapshot, catName } = orphanGuard;
+                  setOrphanGuard(null);
+                  openRecordConfirm(snapshot, catName);
+                }}
+              >
+                Record Separate Anyway
+              </button>
+              <button
+                type="button"
+                className="pe-guard-btn pe-guard-btn--primary"
+                onClick={() => {
+                  const ids = orphanGuard.matchingDues.map((d) => d.id);
+                  setSelectedDueIds(ids);
+                  setOrphanGuard(null);
+                  handleCollectDues(ids);
+                }}
+              >
+                Clear Pending Due{orphanGuard.matchingDues.length !== 1 ? 's' : ''} Instead
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onAfterSuccess={confirmConfig?.onAfterSuccess}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

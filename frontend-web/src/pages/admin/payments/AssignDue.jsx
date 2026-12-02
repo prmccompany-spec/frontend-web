@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../../services/paymentService';
-import { getMembers, createPendingPayment } from '../../../services/memberService';
+import { getMembers, createBulkPendingPayments } from '../../../services/memberService';
 import { matchesIdOrText, sortByMemberId } from '../../../utils/memberSearch';
 import { showToast } from '../../../components/Toast/toastBus';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
 import './AssignDue.css';
 
 // Local calendar date, not UTC — toISOString() converts to UTC first, so
@@ -14,11 +15,21 @@ const today = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+const getAnnualCycleDefaults = () => {
+  const now = new Date();
+  const cycleYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+  return {
+    title: `Annual Fee ${cycleYear}`,
+    due_date: `${cycleYear + 1}-03-31`,
+  };
+};
+
 function AssignDue() {
   const [categories, setCategories] = useState([]);
   const [members, setMembers] = useState([]);
   const [memberSearch, setMemberSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  const [confirmConfig, setConfirmConfig] = useState(null);
 
   const [form, setForm] = useState({
     category_id: '',
@@ -43,10 +54,13 @@ function AssignDue() {
 
   const handleCategoryChange = (e) => {
     const cat = categories.find((c) => String(c.id) === e.target.value);
+    const isAnnual = cat && (Number(cat.id) === 1 || /annual/i.test(cat.name));
+    const cycle = isAnnual ? getAnnualCycleDefaults() : null;
     setForm((f) => ({
       ...f,
       category_id: e.target.value,
-      title: f.title || cat?.name || '',
+      title: f.title || (cycle ? cycle.title : cat?.name || ''),
+      due_date: f.due_date || (cycle ? cycle.due_date : ''),
       amount: f.amount || (cat?.default_amount ? String(cat.default_amount) : ''),
     }));
   };
@@ -65,7 +79,7 @@ function AssignDue() {
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
     setResult(null);
@@ -75,31 +89,51 @@ function AssignDue() {
     if (!form.amount || Number(form.amount) <= 0) return setError('Enter a valid amount.');
     if (selectedIds.length === 0) return setError('Select at least one member.');
 
-    setSubmitting(true);
-    let succeeded = 0;
-    try {
-      for (const memberId of selectedIds) {
-        await createPendingPayment({
-          member_id: memberId,
-          category_id: Number(form.category_id),
-          title: form.title.trim(),
-          amount: Number(form.amount),
-          due_date: form.due_date || null,
-          notes: form.notes || null,
-        });
-        succeeded += 1;
-      }
-      setResult({ count: succeeded, amount: Number(form.amount) });
-      showToast(`Due assigned to ${succeeded} member${succeeded !== 1 ? 's' : ''} successfully.`, 'success');
-      setForm({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
-      setSelectedIds([]);
-    } catch (err) {
-      const msg = `${err.response?.data?.message ?? 'Failed to assign due.'} (${succeeded} of ${selectedIds.length} members were assigned before this failed.)`;
-      setError(msg);
-      showToast(msg, 'error');
-    } finally {
-      setSubmitting(false);
-    }
+    const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
+    const snapshot = { ...form, title: form.title.trim(), amountNum: Number(form.amount) };
+    const targetIds = [...selectedIds];
+    const totalDue = snapshot.amountNum * targetIds.length;
+
+    setConfirmConfig({
+      title: 'Confirm Assign Due',
+      subtitle: 'Verify the due details before assigning to selected members.',
+      confirmLabel: 'Confirm & Assign Due',
+      successTitle: 'Due Assigned!',
+      successSubtitle: `Assigned ₹${snapshot.amountNum.toLocaleString('en-IN')} to ${targetIds.length} member${targetIds.length !== 1 ? 's' : ''}.`,
+      details: [
+        { label: 'Category', value: catName },
+        { label: 'Due Title', value: snapshot.title },
+        { label: 'Amount / Member', value: `₹${snapshot.amountNum.toLocaleString('en-IN')}` },
+        { label: 'Selected Members', value: `${targetIds.length} member${targetIds.length !== 1 ? 's' : ''}` },
+        ...(snapshot.due_date ? [{ label: 'Due Date', value: snapshot.due_date }] : []),
+        { label: 'Total Due', value: `₹${totalDue.toLocaleString('en-IN')}`, highlight: true },
+      ],
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const res = await createBulkPendingPayments({
+            member_ids: targetIds,
+            category_id: Number(snapshot.category_id),
+            title: snapshot.title,
+            amount: snapshot.amountNum,
+            due_date: snapshot.due_date || null,
+            notes: snapshot.notes || null,
+          });
+          const count = res.data?.count ?? targetIds.length;
+          setResult({ count, amount: snapshot.amountNum });
+          showToast(`Due assigned to ${count} member${count !== 1 ? 's' : ''} successfully.`, 'success');
+          setForm({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
+          setSelectedIds([]);
+        } catch (err) {
+          const msg = err.response?.data?.message ?? 'Failed to assign due.';
+          setError(msg);
+          showToast(msg, 'error');
+          throw err;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
   };
 
   return (
@@ -214,6 +248,17 @@ function AssignDue() {
           </div>
         </div>
       </div>
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

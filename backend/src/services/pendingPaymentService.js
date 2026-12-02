@@ -3,9 +3,12 @@ import {
   getPendingPaymentsByMember,
   getAllPendingPayments,
   createPendingPayment,
+  createBulkPendingPayments,
   updatePendingPayment,
   deletePendingPayment,
+  waivePendingPayment,
 } from '../models/pendingPaymentModel.js';
+import { query } from '../config/database.js';
 import { getMemberById } from '../models/memberModel.js';
 import { getCategoryById } from '../models/paymentModel.js';
 
@@ -68,5 +71,50 @@ export const removePendingPayment = async (id) => {
   const existing = await getPendingPaymentById(id);
   if (!existing) fail('Pending payment not found', 404);
   if (existing.status === 'paid') fail('A paid due cannot be deleted', 400);
+  if (existing.status === 'waived') fail('A waived due cannot be deleted', 400);
   return await deletePendingPayment(id);
+};
+
+export const addBulkPendingPayments = async (data) => {
+  const rawIds = Array.isArray(data.member_ids) ? data.member_ids : [];
+  const memberIds = [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (memberIds.length === 0) fail('member_ids must be a non-empty array of valid member IDs', 400);
+  if (!data.category_id) fail('category_id is required', 400);
+  if (!data.title || !String(data.title).trim()) fail('title is required', 400);
+  if (data.amount === undefined || data.amount === null || Number.isNaN(Number(data.amount)) || Number(data.amount) <= 0) {
+    fail('amount must be a positive number', 400);
+  }
+
+  const category = await getCategoryById(data.category_id);
+  if (!category) fail('Payment category not found', 404);
+
+  const placeholders = memberIds.map(() => '?').join(', ');
+  const foundRows = await query(`SELECT id FROM members WHERE id IN (${placeholders})`, memberIds);
+  if (foundRows.length !== memberIds.length) {
+    fail('One or more selected members were not found', 404);
+  }
+
+  const count = await createBulkPendingPayments({
+    member_ids: memberIds,
+    category_id: Number(data.category_id),
+    title: String(data.title).trim(),
+    amount: Number(data.amount),
+    due_date: data.due_date || null,
+    notes: data.notes ? String(data.notes).trim() : null,
+  });
+
+  return { count, amount: Number(data.amount) };
+};
+
+export const waivePendingPaymentRecord = async (id, notes) => {
+  const existing = await getPendingPaymentById(id);
+  if (!existing) fail('Pending payment not found', 404);
+  if (existing.status === 'paid') fail('A paid due cannot be waived', 400);
+  if (existing.status === 'waived') fail('This due is already waived', 400);
+
+  const trimmedNotes = typeof notes === 'string' ? notes.trim() : '';
+  if (!trimmedNotes) fail('Waiver reason / notes is required', 400);
+
+  await waivePendingPayment(id, trimmedNotes);
+  return { id, status: 'waived', notes: trimmedNotes };
 };

@@ -11,6 +11,7 @@ import {
 import { query } from '../config/database.js';
 import { getMemberById } from '../models/memberModel.js';
 import { getCategoryById } from '../models/paymentModel.js';
+import { ANNUAL_CATEGORY_ID, getFiscalCycle } from '../utils/fiscalCycle.js';
 
 const fail = (message, statusCode) => {
   const error = new Error(message);
@@ -31,6 +32,36 @@ export const addPendingPayment = async (data) => {
 
   const category = await getCategoryById(data.category_id);
   if (!category) fail('Payment category not found', 404);
+
+  if (Number(data.category_id) === ANNUAL_CATEGORY_ID) {
+    const cycle = getFiscalCycle(data.due_date);
+    const paidRows = await query(
+      `SELECT p.id
+       FROM payments p
+       LEFT JOIN pending_payments pp ON pp.id = p.pending_payment_id
+       WHERE p.member_id = ? AND p.category_id = ?
+         AND (
+           (p.pending_payment_id IS NULL AND p.payment_date BETWEEN ? AND ?)
+           OR (p.pending_payment_id IS NOT NULL AND pp.due_date BETWEEN ? AND ?)
+         )
+       LIMIT 1`,
+      [data.member_id, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
+    );
+    if (paidRows.length > 0) {
+      fail(`Member has already paid Annual Membership Fee for the ${cycle.label} cycle.`, 409);
+    }
+
+    const dueRows = await query(
+      `SELECT id, status FROM pending_payments
+       WHERE member_id = ? AND category_id = ?
+         AND (due_date BETWEEN ? AND ? OR title = ?)
+       LIMIT 1`,
+      [data.member_id, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, String(data.title).trim()]
+    );
+    if (dueRows.length > 0) {
+      fail(`Member already has an Annual Membership Fee due (${dueRows[0].status}) for the ${cycle.label} cycle.`, 409);
+    }
+  }
 
   return await createPendingPayment({
     member_id: data.member_id,
@@ -75,17 +106,14 @@ export const removePendingPayment = async (id) => {
   return await deletePendingPayment(id);
 };
 
-export const addBulkPendingPayments = async (data) => {
-  const rawIds = Array.isArray(data.member_ids) ? data.member_ids : [];
+const computeBulkDueEligibility = async ({ member_ids, category_id, title, due_date }) => {
+  const rawIds = Array.isArray(member_ids) ? member_ids : [];
   const memberIds = [...new Set(rawIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
   if (memberIds.length === 0) fail('member_ids must be a non-empty array of valid member IDs', 400);
-  if (!data.category_id) fail('category_id is required', 400);
-  if (!data.title || !String(data.title).trim()) fail('title is required', 400);
-  if (data.amount === undefined || data.amount === null || Number.isNaN(Number(data.amount)) || Number(data.amount) <= 0) {
-    fail('amount must be a positive number', 400);
-  }
+  if (!category_id) fail('category_id is required', 400);
+  if (!title || !String(title).trim()) fail('title is required', 400);
 
-  const category = await getCategoryById(data.category_id);
+  const category = await getCategoryById(category_id);
   if (!category) fail('Payment category not found', 404);
 
   const placeholders = memberIds.map(() => '?').join(', ');
@@ -94,8 +122,85 @@ export const addBulkPendingPayments = async (data) => {
     fail('One or more selected members were not found', 404);
   }
 
+  let eligibleIds = memberIds;
+  let skippedPaid = 0;
+  let skippedExistingDue = 0;
+  let cycleLabel = null;
+
+  if (Number(category_id) === ANNUAL_CATEGORY_ID) {
+    const cycle = getFiscalCycle(due_date);
+    cycleLabel = cycle.label;
+
+    const paidRows = await query(
+      `SELECT DISTINCT p.member_id
+       FROM payments p
+       LEFT JOIN pending_payments pp ON pp.id = p.pending_payment_id
+       WHERE p.member_id IN (${placeholders}) AND p.category_id = ?
+         AND (
+           (p.pending_payment_id IS NULL AND p.payment_date BETWEEN ? AND ?)
+           OR (p.pending_payment_id IS NOT NULL AND pp.due_date BETWEEN ? AND ?)
+         )`,
+      [...memberIds, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
+    );
+    const paidSet = new Set(paidRows.map((r) => Number(r.member_id)));
+
+    const dueRows = await query(
+      `SELECT DISTINCT member_id FROM pending_payments
+       WHERE member_id IN (${placeholders}) AND category_id = ?
+         AND (due_date BETWEEN ? AND ? OR title = ?)`,
+      [...memberIds, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, String(title).trim()]
+    );
+    const dueSet = new Set(dueRows.map((r) => Number(r.member_id)));
+
+    eligibleIds = memberIds.filter((id) => {
+      if (paidSet.has(id)) {
+        skippedPaid += 1;
+        return false;
+      }
+      if (dueSet.has(id)) {
+        skippedExistingDue += 1;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  return {
+    selectedCount: memberIds.length,
+    eligibleIds,
+    eligibleCount: eligibleIds.length,
+    skippedPaid,
+    skippedExistingDue,
+    cycleLabel,
+  };
+};
+
+export const previewBulkPendingPayments = async (data) => {
+  const { selectedCount, eligibleCount, skippedPaid, skippedExistingDue, cycleLabel } =
+    await computeBulkDueEligibility(data);
+  return { selectedCount, eligibleCount, skippedPaid, skippedExistingDue, cycleLabel };
+};
+
+export const addBulkPendingPayments = async (data) => {
+  if (data.amount === undefined || data.amount === null || Number.isNaN(Number(data.amount)) || Number(data.amount) <= 0) {
+    fail('amount must be a positive number', 400);
+  }
+
+  const { eligibleIds, skippedPaid, skippedExistingDue, cycleLabel } =
+    await computeBulkDueEligibility(data);
+
+  if (eligibleIds.length === 0) {
+    return {
+      count: 0,
+      amount: Number(data.amount),
+      skippedPaid,
+      skippedExistingDue,
+      cycleLabel,
+    };
+  }
+
   const count = await createBulkPendingPayments({
-    member_ids: memberIds,
+    member_ids: eligibleIds,
     category_id: Number(data.category_id),
     title: String(data.title).trim(),
     amount: Number(data.amount),
@@ -103,7 +208,13 @@ export const addBulkPendingPayments = async (data) => {
     notes: data.notes ? String(data.notes).trim() : null,
   });
 
-  return { count, amount: Number(data.amount) };
+  return {
+    count,
+    amount: Number(data.amount),
+    skippedPaid,
+    skippedExistingDue,
+    cycleLabel,
+  };
 };
 
 export const waivePendingPaymentRecord = async (id, notes) => {

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { getCategories, createPayment, collectDues, getPayments, getPaymentById } from '../../../services/paymentService';
 import { getMembers, getPendingPayments } from '../../../services/memberService';
 import { matchesIdOrText, sortByMemberId } from '../../../utils/memberSearch';
+import { ANNUAL_CATEGORY_ID, getFiscalCycle } from '../../../utils/fiscalCycle';
 import { showToast } from '../../../components/Toast/toastBus';
 import { useAuth } from '../../../context/AuthContext';
 import ReceiptModal from '../../../components/ReceiptModal/ReceiptModal';
@@ -287,6 +288,17 @@ function PaymentEntry() {
     const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
     const snapshot = { ...form };
 
+    if (alreadyPaidInCycle) {
+      return setError(
+        `This member has already paid Annual Membership Fee for the ${selectedCycle.label} cycle (${alreadyPaidInCycle.payment_ref}).`
+      );
+    }
+    if (pendingDueInCycle) {
+      return setError(
+        `This member has a pending due ("${pendingDueInCycle.title}") for the ${selectedCycle.label} cycle. Please clear that due instead.`
+      );
+    }
+
     const matchingDues = memberDues.filter(
       (d) => Number(d.category_id) === Number(snapshot.category_id)
     );
@@ -301,6 +313,25 @@ function PaymentEntry() {
 
     openRecordConfirm(snapshot, catName);
   };
+
+  const selectedCycle = Number(form.category_id) === ANNUAL_CATEGORY_ID
+    ? getFiscalCycle(form.payment_date)
+    : null;
+
+  const alreadyPaidInCycle = selectedCycle && form.member_id
+    ? memberHistory.find((p) => {
+        if (Number(p.category_id) !== ANNUAL_CATEGORY_ID) return false;
+        const cycleDate = p.pending_payment_id && p.due_date ? p.due_date : p.payment_date;
+        return getFiscalCycle(cycleDate).label === selectedCycle.label;
+      })
+    : null;
+
+  const pendingDueInCycle = selectedCycle && form.member_id
+    ? memberDues.find((d) => {
+        if (Number(d.category_id) !== ANNUAL_CATEGORY_ID) return false;
+        return d.due_date && getFiscalCycle(d.due_date).label === selectedCycle.label;
+      })
+    : null;
 
   return (
     <div className="admin-content">
@@ -460,15 +491,50 @@ function PaymentEntry() {
           </div>
 
           {/* Date */}
-          <div className="pe-field pe-field--half">
-            <label className="pe-label">Payment Date *</label>
-            <input
-              type="date"
-              className="pe-input"
-              value={form.payment_date}
-              onChange={(e) => setForm((f) => ({ ...f, payment_date: e.target.value }))}
-            />
+          <div className="pe-row">
+            <div className="pe-field">
+              <label className="pe-label">Payment Date *</label>
+              <input
+                type="date"
+                className="pe-input"
+                value={form.payment_date}
+                onChange={(e) => setForm((f) => ({ ...f, payment_date: e.target.value }))}
+              />
+            </div>
+            {selectedCycle && (
+              <div className="pe-field">
+                <label className="pe-label">Annual Cycle</label>
+                <div className={`pe-cycle-pill ${alreadyPaidInCycle || pendingDueInCycle ? 'pe-cycle-pill--paid' : ''}`}>
+                  <span>Cycle {selectedCycle.label}</span>
+                  <span className="pe-cycle-dates">
+                    ({fmtDate(selectedCycle.startDate)} – {fmtDate(selectedCycle.endDate)})
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
+
+          {alreadyPaidInCycle && (
+            <div className="pe-cycle-warn">
+              Already paid for <strong>{selectedCycle.label}</strong> (Ref: <strong>{alreadyPaidInCycle.payment_ref}</strong>). Duplicate annual payments for the same cycle are blocked.
+            </div>
+          )}
+
+          {!alreadyPaidInCycle && pendingDueInCycle && (
+            <div className="pe-cycle-warn pe-cycle-warn--due">
+              <div>
+                Pending due exists for <strong>{selectedCycle.label}</strong> (<strong>{pendingDueInCycle.title}</strong> — ₹{fmt(pendingDueInCycle.amount)}). Clear that due first instead of recording a separate payment.
+              </div>
+              <button
+                type="button"
+                className="pe-cycle-clear-btn"
+                onClick={() => handleCollectDues([pendingDueInCycle.id])}
+                disabled={collecting}
+              >
+                Clear This Due Now
+              </button>
+            </div>
+          )}
 
           {/* Notes */}
           <div className="pe-field">
@@ -482,7 +548,11 @@ function PaymentEntry() {
             />
           </div>
 
-          <button type="submit" className="pe-submit" disabled={submitting}>
+          <button
+            type="submit"
+            className="pe-submit"
+            disabled={submitting || Boolean(alreadyPaidInCycle) || Boolean(pendingDueInCycle)}
+          >
             {submitting ? 'Recording…' : 'Record Payment'}
           </button>
         </form>

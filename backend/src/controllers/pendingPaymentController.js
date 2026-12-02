@@ -2,6 +2,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import {
   addPendingPayment,
   addBulkPendingPayments,
+  previewBulkPendingPayments,
   fetchPendingPaymentsForMember,
   fetchAllPendingPayments,
   modifyPendingPayment,
@@ -30,11 +31,19 @@ export const createPendingPayment = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, message: 'Pending payment created successfully', id });
 });
 
+export const previewBulkPendingPaymentsHandler = asyncHandler(async (req, res) => {
+  const result = await previewBulkPendingPayments(req.body);
+  res.json({ success: true, ...result });
+});
+
 export const createBulkPendingPayments = asyncHandler(async (req, res) => {
   const result = await addBulkPendingPayments(req.body);
+  const parts = [`Assigned due to ${result.count} member${result.count !== 1 ? 's' : ''}`];
+  if (result.skippedPaid > 0) parts.push(`skipped ${result.skippedPaid} already paid`);
+  if (result.skippedExistingDue > 0) parts.push(`skipped ${result.skippedExistingDue} already assigned`);
   res.status(201).json({
     success: true,
-    message: `Assigned due to ${result.count} member${result.count !== 1 ? 's' : ''} successfully`,
+    message: parts.join(' · '),
     ...result,
   });
 });

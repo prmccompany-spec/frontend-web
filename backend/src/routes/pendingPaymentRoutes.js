@@ -2,6 +2,7 @@ import express from 'express';
 import {
   listPendingPayments,
   createPendingPayment,
+  previewBulkPendingPaymentsHandler,
   createBulkPendingPayments,
   updatePendingPayment,
   deletePendingPayment,
@@ -20,6 +21,7 @@ router.use(authMiddleware);
 
 router.get('/', listPendingPayments);
 router.post('/', createPendingPayment);
+router.post('/bulk-preview', previewBulkPendingPaymentsHandler);
 router.post('/bulk', createBulkPendingPayments);
 router.patch('/:id/waive', waivePendingPayment);
 router.put('/:id', updatePendingPayment);

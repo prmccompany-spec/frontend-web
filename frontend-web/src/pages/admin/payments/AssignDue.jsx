@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getCategories } from '../../../services/paymentService';
-import { getMembers, createBulkPendingPayments } from '../../../services/memberService';
+import { getMembers, createBulkPendingPayments, previewBulkPendingPayments } from '../../../services/memberService';
 import { matchesIdOrText, sortByMemberId } from '../../../utils/memberSearch';
 import { showToast } from '../../../components/Toast/toastBus';
 import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
@@ -19,10 +19,18 @@ const getAnnualCycleDefaults = () => {
   const now = new Date();
   const cycleYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
   return {
+    due_year: String(cycleYear),
     title: `Annual Fee ${cycleYear}`,
     due_date: `${cycleYear + 1}-03-31`,
   };
 };
+
+const YEAR_OPTIONS = (() => {
+  const maxYear = new Date().getFullYear() + 5;
+  const years = [];
+  for (let y = 2023; y <= maxYear; y++) years.push(y);
+  return years;
+})();
 
 function AssignDue() {
   const [categories, setCategories] = useState([]);
@@ -33,6 +41,7 @@ function AssignDue() {
 
   const [form, setForm] = useState({
     category_id: '',
+    due_year: String(getAnnualCycleDefaults().due_year),
     title: '',
     amount: '',
     due_date: '',
@@ -52,16 +61,30 @@ function AssignDue() {
     members.filter((m) => matchesIdOrText(m.member_id, [m.name], memberSearch))
   );
 
+  const isAnnualCategory = Number(form.category_id) === 1;
+
   const handleCategoryChange = (e) => {
     const cat = categories.find((c) => String(c.id) === e.target.value);
-    const isAnnual = cat && (Number(cat.id) === 1 || /annual/i.test(cat.name));
+    const isAnnual = Number(e.target.value) === 1;
     const cycle = isAnnual ? getAnnualCycleDefaults() : null;
     setForm((f) => ({
       ...f,
       category_id: e.target.value,
-      title: f.title || (cycle ? cycle.title : cat?.name || ''),
-      due_date: f.due_date || (cycle ? cycle.due_date : ''),
-      amount: f.amount || (cat?.default_amount ? String(cat.default_amount) : ''),
+      due_year: cycle ? cycle.due_year : f.due_year,
+      title: isAnnual ? cycle.title : (f.title || cat?.name || ''),
+      due_date: isAnnual ? cycle.due_date : '',
+      amount: cat?.default_amount ? String(cat.default_amount) : f.amount,
+    }));
+  };
+
+  const handleYearChange = (e) => {
+    const yr = e.target.value;
+    const yrNum = Number(yr);
+    setForm((f) => ({
+      ...f,
+      due_year: yr,
+      title: `Annual Fee ${yr}`,
+      due_date: Number.isFinite(yrNum) ? `${yrNum + 1}-03-31` : '',
     }));
   };
 
@@ -79,7 +102,7 @@ function AssignDue() {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setResult(null);
@@ -92,21 +115,63 @@ function AssignDue() {
     const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
     const snapshot = { ...form, title: form.title.trim(), amountNum: Number(form.amount) };
     const targetIds = [...selectedIds];
-    const totalDue = snapshot.amountNum * targetIds.length;
+
+    setSubmitting(true);
+    let preview = {
+      selectedCount: targetIds.length,
+      eligibleCount: targetIds.length,
+      skippedPaid: 0,
+      skippedExistingDue: 0,
+      cycleLabel: null,
+    };
+    try {
+      const prevRes = await previewBulkPendingPayments({
+        member_ids: targetIds,
+        category_id: Number(snapshot.category_id),
+        title: snapshot.title,
+        due_date: snapshot.due_date || null,
+      });
+      preview = prevRes.data || preview;
+    } catch (err) {
+      const msg = err.response?.data?.message ?? 'Failed to check member eligibility.';
+      setError(msg);
+      showToast(msg, 'error');
+      setSubmitting(false);
+      return;
+    } finally {
+      setSubmitting(false);
+    }
+
+    const netTotal = snapshot.amountNum * preview.eligibleCount;
 
     setConfirmConfig({
       title: 'Confirm Assign Due',
-      subtitle: 'Verify the due details before assigning to selected members.',
-      confirmLabel: 'Confirm & Assign Due',
+      subtitle:
+        preview.eligibleCount === 0
+          ? 'All selected members already paid or already have a due for this cycle.'
+          : 'Verify the pre-assignment breakdown before assigning.',
+      confirmLabel:
+        preview.eligibleCount === 0
+          ? 'Nothing to Assign'
+          : `Confirm & Assign (${preview.eligibleCount})`,
+      confirmDisabled: preview.eligibleCount === 0,
       successTitle: 'Due Assigned!',
-      successSubtitle: `Assigned ₹${snapshot.amountNum.toLocaleString('en-IN')} to ${targetIds.length} member${targetIds.length !== 1 ? 's' : ''}.`,
+      successSubtitle: `Assigned ₹${snapshot.amountNum.toLocaleString('en-IN')} to ${preview.eligibleCount} member${preview.eligibleCount !== 1 ? 's' : ''}.`,
       details: [
         { label: 'Category', value: catName },
         { label: 'Due Title', value: snapshot.title },
         { label: 'Amount / Member', value: `₹${snapshot.amountNum.toLocaleString('en-IN')}` },
-        { label: 'Selected Members', value: `${targetIds.length} member${targetIds.length !== 1 ? 's' : ''}` },
         ...(snapshot.due_date ? [{ label: 'Due Date', value: snapshot.due_date }] : []),
-        { label: 'Total Due', value: `₹${totalDue.toLocaleString('en-IN')}`, highlight: true },
+        ...(preview.cycleLabel ? [{ label: 'Annual Cycle', value: preview.cycleLabel }] : []),
+        { label: 'Selected Members', value: `${preview.selectedCount}` },
+        ...(preview.cycleLabel
+          ? [
+              { label: `Already Paid (${preview.cycleLabel})`, value: `${preview.skippedPaid}` },
+              { label: 'Already Have Due', value: `${preview.skippedExistingDue}` },
+            ]
+          : []),
+        { label: 'New Assignments', value: `${preview.eligibleCount} member${preview.eligibleCount !== 1 ? 's' : ''}` },
+        { label: 'Total New Due', value: `₹${netTotal.toLocaleString('en-IN')}`, highlight: true },
       ],
       onConfirm: async () => {
         setSubmitting(true);
@@ -119,10 +184,27 @@ function AssignDue() {
             due_date: snapshot.due_date || null,
             notes: snapshot.notes || null,
           });
-          const count = res.data?.count ?? targetIds.length;
-          setResult({ count, amount: snapshot.amountNum });
-          showToast(`Due assigned to ${count} member${count !== 1 ? 's' : ''} successfully.`, 'success');
-          setForm({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
+          const count = res.data?.count ?? 0;
+          const skippedPaid = res.data?.skippedPaid ?? 0;
+          const skippedExistingDue = res.data?.skippedExistingDue ?? 0;
+          const cycleLabel = res.data?.cycleLabel || '';
+          setResult({
+            count,
+            amount: snapshot.amountNum,
+            skippedPaid,
+            skippedExistingDue,
+            cycleLabel,
+          });
+          const msg = res.data?.message || `Due assigned to ${count} member${count !== 1 ? 's' : ''} successfully.`;
+          showToast(msg, count > 0 ? 'success' : 'info');
+          setForm({
+            category_id: '',
+            due_year: String(getAnnualCycleDefaults().due_year),
+            title: '',
+            amount: '',
+            due_date: '',
+            notes: '',
+          });
           setSelectedIds([]);
         } catch (err) {
           const msg = err.response?.data?.message ?? 'Failed to assign due.';
@@ -143,14 +225,28 @@ function AssignDue() {
         <p className="admin-page-subtitle">Assign a due to one, several, or all members at once</p>
       </div>
 
+      {result && (
+        <div className={`ad-success ad-success--banner ${result.count === 0 ? 'ad-success--warn' : ''}`}>
+          <div className="ad-success-text">
+            <strong>
+              {result.count > 0
+                ? `Assigned ₹${result.amount.toLocaleString('en-IN')} due to ${result.count} member${result.count !== 1 ? 's' : ''}`
+                : 'No new dues assigned'}
+              {result.cycleLabel ? ` (${result.cycleLabel})` : ''}.
+            </strong>
+            {(result.skippedPaid > 0 || result.skippedExistingDue > 0) && (
+              <span className="ad-success-skipped">
+                {result.skippedPaid > 0 ? ` Skipped ${result.skippedPaid} already paid.` : ''}
+                {result.skippedExistingDue > 0 ? ` Skipped ${result.skippedExistingDue} already assigned.` : ''}
+              </span>
+            )}
+          </div>
+          <button type="button" className="ad-success-close" onClick={() => setResult(null)} aria-label="Close banner">×</button>
+        </div>
+      )}
+
       <div className="ad-layout">
         <div className="ad-card">
-          {result && (
-            <div className="ad-success">
-              Assigned ₹{result.amount.toLocaleString('en-IN')} due to {result.count} member{result.count !== 1 ? 's' : ''}.
-              <button className="ad-success-close" onClick={() => setResult(null)}>×</button>
-            </div>
-          )}
           {error && <div className="ad-error">{error}</div>}
 
           <form className="ad-form" onSubmit={handleSubmit}>
@@ -178,13 +274,27 @@ function AssignDue() {
               </div>
             </div>
 
+            {isAnnualCategory && (
+              <div className="ad-field ad-field--half">
+                <label className="ad-label">Fiscal Year *</label>
+                <select className="ad-input" value={form.due_year} onChange={handleYearChange}>
+                  {YEAR_OPTIONS.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr} (Apr {yr} – Mar {yr + 1})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="ad-field">
               <label className="ad-label">Due Title *</label>
               <input
-                className="ad-input"
+                className={`ad-input ${isAnnualCategory ? 'ad-input--locked' : ''}`}
                 placeholder="e.g. Annual Fee 2026"
                 value={form.title}
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                disabled={isAnnualCategory}
               />
             </div>
 
@@ -192,10 +302,11 @@ function AssignDue() {
               <label className="ad-label">Due Date</label>
               <input
                 type="date"
-                className="ad-input"
-                min={today()}
+                className={`ad-input ${isAnnualCategory ? 'ad-input--locked' : ''}`}
+                min={isAnnualCategory ? undefined : today()}
                 value={form.due_date}
                 onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                disabled={isAnnualCategory}
               />
             </div>
 
@@ -253,6 +364,7 @@ function AssignDue() {
         title={confirmConfig?.title}
         subtitle={confirmConfig?.subtitle}
         confirmLabel={confirmConfig?.confirmLabel}
+        confirmDisabled={Boolean(confirmConfig?.confirmDisabled)}
         successTitle={confirmConfig?.successTitle}
         successSubtitle={confirmConfig?.successSubtitle}
         details={confirmConfig?.details || []}

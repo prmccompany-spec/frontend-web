@@ -14,7 +14,8 @@ import {
 import { getMemberById } from '../models/memberModel.js';
 import { getStaffUserById } from '../models/staffUserModel.js';
 import { getPendingPaymentById, markPendingPaymentPaidTx } from '../models/pendingPaymentModel.js';
-import { withTransaction } from '../config/database.js';
+import { query, withTransaction } from '../config/database.js';
+import { ANNUAL_CATEGORY_ID, getFiscalCycle } from '../utils/fiscalCycle.js';
 
 export const fetchAllCategories = async () => {
   return await getAllCategories();
@@ -77,6 +78,42 @@ export const recordPayment = async (data) => {
     throw err;
   }
 
+  if (Number(category_id) === ANNUAL_CATEGORY_ID) {
+    const cycle = getFiscalCycle(payment_date);
+    const dup = await query(
+      `SELECT p.id
+       FROM payments p
+       LEFT JOIN pending_payments pp ON pp.id = p.pending_payment_id
+       WHERE p.member_id = ? AND p.category_id = ?
+         AND (
+           (p.pending_payment_id IS NULL AND p.payment_date BETWEEN ? AND ?)
+           OR (p.pending_payment_id IS NOT NULL AND pp.due_date BETWEEN ? AND ?)
+         )
+       LIMIT 1`,
+      [member_id, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
+    );
+    if (dup.length > 0) {
+      const err = new Error(`Member has already paid Annual Membership Fee for the ${cycle.label} cycle.`);
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const openDue = await query(
+      `SELECT id, title FROM pending_payments
+       WHERE member_id = ? AND category_id = ? AND status = 'pending'
+         AND due_date BETWEEN ? AND ?
+       LIMIT 1`,
+      [member_id, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate]
+    );
+    if (openDue.length > 0) {
+      const err = new Error(
+        `Member has a pending due ("${openDue[0].title}") for the ${cycle.label} cycle. Please clear that due instead of recording a separate payment.`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
   return await createPayment({ member_id, category_id, amount, payment_date, collected_by, collected_by_type, payment_type, notes });
 };
 
@@ -133,6 +170,42 @@ export const modifyPayment = async (id, { category_id, amount, payment_date, pay
     throw err;
   }
 
+  if (Number(category_id) === ANNUAL_CATEGORY_ID) {
+    const cycle = getFiscalCycle(payment_date);
+    const dup = await query(
+      `SELECT p.id
+       FROM payments p
+       LEFT JOIN pending_payments pp ON pp.id = p.pending_payment_id
+       WHERE p.member_id = ? AND p.category_id = ? AND p.id <> ?
+         AND (
+           (p.pending_payment_id IS NULL AND p.payment_date BETWEEN ? AND ?)
+           OR (p.pending_payment_id IS NOT NULL AND pp.due_date BETWEEN ? AND ?)
+         )
+       LIMIT 1`,
+      [existing.member_id, ANNUAL_CATEGORY_ID, id, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
+    );
+    if (dup.length > 0) {
+      const err = new Error(`Member already has an Annual Membership Fee payment for the ${cycle.label} cycle.`);
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const openDue = await query(
+      `SELECT id, title FROM pending_payments
+       WHERE member_id = ? AND category_id = ? AND status = 'pending'
+         AND due_date BETWEEN ? AND ?
+       LIMIT 1`,
+      [existing.member_id, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate]
+    );
+    if (openDue.length > 0) {
+      const err = new Error(
+        `Member has a pending due ("${openDue[0].title}") for the ${cycle.label} cycle. Clear that due instead.`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
   return await updatePayment(id, {
     category_id,
     amount: numericAmount,
@@ -143,6 +216,11 @@ export const modifyPayment = async (id, { category_id, amount, payment_date, pay
 };
 
 export const modifyCategory = async (id, data) => {
+  if (Number(id) === ANNUAL_CATEGORY_ID) {
+    const err = new Error('Annual Membership Fee (ID 1) is system-locked and cannot be edited.');
+    err.statusCode = 403;
+    throw err;
+  }
   if (!data.name || !data.name.trim()) {
     const err = new Error('Category name is required');
     err.statusCode = 400;
@@ -158,6 +236,11 @@ export const modifyCategory = async (id, data) => {
 };
 
 export const removeCategory = async (id) => {
+  if (Number(id) === ANNUAL_CATEGORY_ID) {
+    const err = new Error('Annual Membership Fee (ID 1) is system-locked and cannot be deleted.');
+    err.statusCode = 403;
+    throw err;
+  }
   const existing = await getCategoryById(id);
   if (!existing) {
     const err = new Error('Category not found');

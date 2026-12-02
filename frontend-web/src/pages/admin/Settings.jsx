@@ -427,8 +427,16 @@ function PaymentGatewayTab() {
                   <td className="st-td-meta">{c.description || '—'}</td>
                   <td className="st-td-amount">{fmt(c.default_amount)}</td>
                   <td className="st-td-actions">
-                    <button className="st-row-btn" onClick={() => setEditCat(c)}>Edit</button>
-                    <button className="st-row-btn st-row-btn--danger" onClick={() => setDeleteCat(c)}>Deactivate</button>
+                    {Number(c.id) === 1 ? (
+                      <span className="st-lock-badge" title="Core annual cycle category is system-locked">
+                        System Locked
+                      </span>
+                    ) : (
+                      <>
+                        <button className="st-row-btn" onClick={() => setEditCat(c)}>Edit</button>
+                        <button className="st-row-btn st-row-btn--danger" onClick={() => setDeleteCat(c)}>Deactivate</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -590,3 +590,65 @@
   background: #142b55;
   color: #ffffff;
 }
+
+.pe-cycle-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pe-cycle-pill--paid {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.pe-cycle-dates {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.pe-cycle-warn {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pe-cycle-warn--due {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pe-cycle-clear-btn {
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: none;
+  background: #142b55;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pe-cycle-clear-btn:hover:not(:disabled) {
+  background: #1e3a6e;
+}

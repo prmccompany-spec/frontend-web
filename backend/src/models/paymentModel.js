@@ -75,10 +75,12 @@ export const getPaymentById = async (id) => {
     `SELECT p.*,
        m.name AS member_name, m.member_id AS member_code,
        c.name AS category_name,
+       pp.due_date AS due_date,
        COALESCE(cbm.name, cbu.name) AS collected_by_name
      FROM payments p
      JOIN members m ON p.member_id = m.id
      JOIN payment_categories c ON p.category_id = c.id
+     LEFT JOIN pending_payments pp ON p.pending_payment_id = pp.id
      LEFT JOIN members cbm ON p.collected_by_type = 'member' AND p.collected_by = cbm.id
      LEFT JOIN users cbu ON p.collected_by_type = 'staff' AND p.collected_by = cbu.id
      WHERE p.id = ?`,
@@ -114,10 +116,12 @@ export const getAllPayments = async (filters = {}) => {
     `SELECT p.*,
        m.name AS member_name, m.member_id AS member_code,
        c.name AS category_name,
+       pp.due_date AS due_date,
        COALESCE(cbm.name, cbu.name) AS collected_by_name
      FROM payments p
      JOIN members m ON p.member_id = m.id
      JOIN payment_categories c ON p.category_id = c.id
+     LEFT JOIN pending_payments pp ON p.pending_payment_id = pp.id
      LEFT JOIN members cbm ON p.collected_by_type = 'member' AND p.collected_by = cbm.id
      LEFT JOIN users cbu ON p.collected_by_type = 'staff' AND p.collected_by = cbu.id
      ${where}

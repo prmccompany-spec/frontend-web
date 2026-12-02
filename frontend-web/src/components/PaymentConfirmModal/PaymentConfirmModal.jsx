@@ -6,6 +6,7 @@ export default function PaymentConfirmModal({
   title = 'Confirm Payment Action',
   subtitle = 'Please review the details below before proceeding.',
   confirmLabel = 'Confirm & Proceed',
+  confirmDisabled = false,
   successTitle = 'Confirmed!',
   successSubtitle = 'Action completed successfully.',
   details = [],
@@ -155,7 +156,7 @@ export default function PaymentConfirmModal({
                 type="button"
                 className="pcm-btn pcm-btn--confirm"
                 onClick={handleConfirmClick}
-                disabled={phase === 'processing'}
+                disabled={phase === 'processing' || confirmDisabled}
               >
                 {phase === 'processing' ? (
                   <>

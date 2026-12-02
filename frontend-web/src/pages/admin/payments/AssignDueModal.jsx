@@ -13,6 +13,18 @@ const today = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+const getDefaultCycleYear = () => {
+  const now = new Date();
+  return now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+};
+
+const YEAR_OPTIONS = (() => {
+  const maxYear = new Date().getFullYear() + 5;
+  const years = [];
+  for (let y = 2023; y <= maxYear; y++) years.push(y);
+  return years;
+})();
+
 function AssignDueModal({ member, onClose }) {
   const [pendings, setPendings] = useState([]);
   const [pendingsLoading, setPendingsLoading] = useState(true);
@@ -20,7 +32,14 @@ function AssignDueModal({ member, onClose }) {
   const [listError, setListError] = useState('');
 
   const [categories, setCategories] = useState([]);
-  const [form, setForm] = useState({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
+  const [form, setForm] = useState({
+    category_id: '',
+    due_year: String(getDefaultCycleYear()),
+    title: '',
+    amount: '',
+    due_date: '',
+    notes: '',
+  });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [assignedMsg, setAssignedMsg] = useState('');
@@ -50,17 +69,30 @@ function AssignDueModal({ member, onClose }) {
     }
   };
 
+  const isAnnualCategory = Number(form.category_id) === 1;
+
   const handleCategoryChange = (e) => {
     const cat = categories.find((c) => String(c.id) === e.target.value);
-    const isAnnual = cat && (Number(cat.id) === 1 || /annual/i.test(cat.name));
-    const now = new Date();
-    const cycleYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+    const isAnnual = Number(e.target.value) === 1;
+    const cycleYear = getDefaultCycleYear();
     setForm((f) => ({
       ...f,
       category_id: e.target.value,
-      title: f.title || (isAnnual ? `Annual Fee ${cycleYear}` : cat?.name || ''),
-      due_date: f.due_date || (isAnnual ? `${cycleYear + 1}-03-31` : ''),
-      amount: f.amount || (cat?.default_amount ? String(cat.default_amount) : ''),
+      due_year: isAnnual ? String(cycleYear) : f.due_year,
+      title: isAnnual ? `Annual Fee ${cycleYear}` : (f.title || cat?.name || ''),
+      due_date: isAnnual ? `${cycleYear + 1}-03-31` : '',
+      amount: cat?.default_amount ? String(cat.default_amount) : f.amount,
+    }));
+  };
+
+  const handleYearChange = (e) => {
+    const yr = e.target.value;
+    const yrNum = Number(yr);
+    setForm((f) => ({
+      ...f,
+      due_year: yr,
+      title: `Annual Fee ${yr}`,
+      due_date: Number.isFinite(yrNum) ? `${yrNum + 1}-03-31` : '',
     }));
   };
 
@@ -101,7 +133,14 @@ function AssignDueModal({ member, onClose }) {
             notes: snapshot.notes || null,
           });
           setAssignedMsg(`Assigned ${snapshot.title} — ₹${snapshot.amountNum.toLocaleString('en-IN')}.`);
-          setForm({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
+          setForm({
+            category_id: '',
+            due_year: String(getDefaultCycleYear()),
+            title: '',
+            amount: '',
+            due_date: '',
+            notes: '',
+          });
           loadPendings();
         } catch (err) {
           setFormError(err.response?.data?.message ?? 'Failed to assign due.');
@@ -199,6 +238,19 @@ function AssignDueModal({ member, onClose }) {
               </div>
             </div>
 
+            {isAnnualCategory && (
+              <div className="adm-field">
+                <label className="adm-label">Fiscal Year *</label>
+                <select className="adm-input" value={form.due_year} onChange={handleYearChange}>
+                  {YEAR_OPTIONS.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr} (Apr {yr} – Mar {yr + 1})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="adm-field">
               <label className="adm-label">Due Title *</label>
               <input
@@ -206,6 +258,7 @@ function AssignDueModal({ member, onClose }) {
                 placeholder="e.g. Annual Fee 2026"
                 value={form.title}
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                disabled={isAnnualCategory}
               />
             </div>
 
@@ -214,9 +267,10 @@ function AssignDueModal({ member, onClose }) {
               <input
                 type="date"
                 className="adm-input"
-                min={today()}
+                min={isAnnualCategory ? undefined : today()}
                 value={form.due_date}
                 onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                disabled={isAnnualCategory}
               />
             </div>
 

@@ -169,21 +169,6 @@ function MemberSearch() {
 
   return (
     <div className="ms-root">
-      <header className="ms-header">
-        <div className="ms-header-brand" onClick={() => navigate('/')} style={{ cursor: 'pointer' }}>
-          <img src={logo} alt="PRMCF" className="ms-header-logo" />
-          <div>
-            <div className="ms-header-name">PRMCF</div>
-            <div className="ms-header-sub">Member Portal</div>
-          </div>
-        </div>
-        <nav className="ms-header-nav">
-          <button className="ms-nav-btn" onClick={() => navigate('/dashboard')}>Dashboard</button>
-          <button className="ms-nav-btn" onClick={() => navigate('/services')}>Offline Services</button>
-          <ProfileMenu />
-        </nav>
-      </header>
-
       <div className="ms-content">
         <div className="ms-page-head">
           <div>

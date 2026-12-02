@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import AboutPage from '../pages/about/AboutPage';
 import EventsPage from '../pages/events/EventsPage';
 import UnderConstruction from '../pages/UnderConstruction/UnderConstruction';
+import MemberLayout from '../pages/user/MemberLayout';
 import Dashboard from '../pages/user/Dashboard';
 import Services from '../pages/user/Services';
 import MemberSearch from '../pages/user/MemberSearch';
@@ -54,41 +55,43 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
 
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute routeKey="dashboard">
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      />
+      <Route element={<MemberLayout />}>
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute routeKey="dashboard">
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/services"
-        element={
-          <ProtectedRoute routeKey="services">
-            <Services />
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/services"
+          element={
+            <ProtectedRoute routeKey="services">
+              <Services />
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/member-search"
-        element={
-          <ProtectedRoute routeKey="member-search">
-            <MemberSearch />
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/member-search"
+          element={
+            <ProtectedRoute routeKey="member-search">
+              <MemberSearch />
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/user-guide"
-        element={
-          <ProtectedRoute routeKey="user-guide">
-            <UserGuide />
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/user-guide"
+          element={
+            <ProtectedRoute routeKey="user-guide">
+              <UserGuide />
+            </ProtectedRoute>
+          }
+        />
+      </Route>
 
       <Route
         path="/admin"

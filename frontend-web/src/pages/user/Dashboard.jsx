@@ -10,10 +10,9 @@ import { getAttendance } from '../../services/attendanceService';
 import { getMyLoginHistory } from '../../services/loginHistoryService';
 import { downloadMemberIdCard } from '../../utils/downloadIdCard';
 import SiteTour from '../../components/SiteTour/SiteTour';
-import ProfileMenu from '../../components/ProfileMenu/ProfileMenu';
 import ResetPasswordModal from '../../components/ProfileMenu/ResetPasswordModal';
+import ReceiptModal from '../../components/ReceiptModal/ReceiptModal';
 import EditProfileModal from './EditProfileModal';
-import logo from '../../assets/logo.png';
 import './Dashboard.css';
 
 const fmt = (val) =>
@@ -153,6 +152,8 @@ function Dashboard() {
   const [showRentalsModal, setShowRentalsModal] = useState(false);
   const [showLoginHistoryModal, setShowLoginHistoryModal] = useState(false);
   const [downloadingId, setDownloadingId] = useState(false);
+  const [receiptPayment, setReceiptPayment] = useState(null);
+  const [receiptRental, setReceiptRental] = useState(null);
 
   const loadAll = useCallback(() => {
     if (!user?.id) return;
@@ -178,6 +179,24 @@ function Dashboard() {
   }, [user?.id]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  const openPaymentReceipt = (p) => {
+    setReceiptRental(null);
+    setReceiptPayment({
+      ...p,
+      member_name: p.member_name || member?.name || user?.name,
+      member_code: p.member_code || member?.member_id || user?.member_id,
+    });
+  };
+
+  const openRentalReceipt = (r) => {
+    setReceiptPayment(null);
+    setReceiptRental({
+      ...r,
+      member_name: r.member_name || member?.name || user?.name,
+      member_code: r.member_code || member?.member_id || user?.member_id,
+    });
+  };
 
   const startTour = () => {
     setTourRestartToken((t) => t + 1);
@@ -267,37 +286,6 @@ function Dashboard() {
 
   return (
     <div className="db-root">
-      {/* ── Header ── */}
-      <header className="db-header">
-        <div className="db-header-brand" onClick={() => navigate('/')} style={{ cursor: 'pointer' }}>
-          <img src={logo} alt="PRMCF" className="db-header-logo" />
-          <div>
-            <div className="db-header-name">PRMCF</div>
-            <div className="db-header-sub">Member Portal</div>
-          </div>
-        </div>
-        <nav className="db-header-nav">
-          <button className="db-nav-btn" onClick={() => navigate('/')}>Home</button>
-          <button className="db-nav-btn" onClick={() => navigate('/member-search')}>Member Search</button>
-          <button className="db-nav-btn" onClick={() => navigate('/services')}>Offline Services</button>
-          <button className="tour-btn tour-btn--onred" onClick={() => navigate('/user-guide')} aria-label="User Guide">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-            </svg>
-            <span className="tour-btn-label">User Guide</span>
-          </button>
-          <button className="tour-btn tour-btn--onred" data-tour="member-tour-btn" onClick={startTour} aria-label="Take a Tour">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-            </svg>
-            <span className="tour-btn-label">Take a Tour</span>
-          </button>
-          <ProfileMenu />
-        </nav>
-      </header>
-
       <SiteTour
         tourKey="member"
         steps={MEMBER_TOUR_STEPS}
@@ -307,6 +295,28 @@ function Dashboard() {
       />
 
       <div className="db-content">
+        <div className="db-page-top">
+          <div>
+            <h1 className="db-page-title">Member Dashboard</h1>
+            <p className="db-page-subtitle">Your contributions, dues, receipts, attendance, and rentals</p>
+          </div>
+          <div className="db-page-actions">
+            <button className="tour-btn" onClick={() => navigate('/user-guide')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+              User Guide
+            </button>
+            <button className="tour-btn" data-tour="member-tour-btn" onClick={startTour} aria-label="Take a Tour">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+              </svg>
+              Take a Tour
+            </button>
+          </div>
+        </div>
         {loading ? (
           <div className="db-skeleton-wrap">
             <div className="db-skeleton db-skeleton--profile" />
@@ -777,8 +787,8 @@ function Dashboard() {
               )}
 
               <ThemeProvider theme={chartTheme}>
-                {/* ── Row: Payment Overview | Payment History | Monthly Trend ── */}
-                <div className="db-grid-3">
+                {/* ── Row: Payment Overview | Monthly Trend ── */}
+                <div className="db-grid-2">
                   <div className="db-section" data-tour="member-payment-overview">
                     <h2 className="db-section-title">Payment Overview</h2>
                     {paymentOverviewData.length === 0 ? (
@@ -788,7 +798,7 @@ function Dashboard() {
                         <div className="db-donut-wrap">
                           <div className="db-donut-box">
                             <PieChart
-                              series={[{ data: paymentOverviewData, innerRadius: 48, outerRadius: 70, paddingAngle: 2, cornerRadius: 3 }]}
+                              series={[{ data: paymentOverviewData, innerRadius: 48, outerRadius: 70, paddingAngle: 3, cornerRadius: 5 }]}
                               width={150} height={150}
                               hideLegend
                             />
@@ -822,44 +832,6 @@ function Dashboard() {
 
                   <div className="db-section">
                     <div className="db-section-head">
-                      <h2 className="db-section-title">Payment History</h2>
-                      <button className="db-section-link" onClick={() => setShowPaymentModal(true)}>View All</button>
-                    </div>
-                    {recentPayments.length === 0 ? (
-                      <p className="db-empty">No payments recorded yet.</p>
-                    ) : (
-                      <div className="db-scroll-table">
-                        <table className="db-table">
-                          <thead>
-                            <tr>
-                              <th>Ref</th>
-                              <th>Date</th>
-                              <th>Category</th>
-                              <th>Amount</th>
-                              <th>Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {recentPayments.map((p) => (
-                              <tr key={p.id}>
-                                <td><span className="db-ref">{p.payment_ref}</span></td>
-                                <td className="db-td-meta">{fmtDate(p.payment_date)}</td>
-                                <td>
-                                  {p.category_name}
-                                  {p.pending_payment_id && <span className="db-due-cleared-badge">Due Cleared</span>}
-                                </td>
-                                <td className="db-amount">₹{fmt(p.amount)}</td>
-                                <td><span className="db-status-badge db-status-badge--cleared">Cleared</span></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="db-section">
-                    <div className="db-section-head">
                       <h2 className="db-section-title">Monthly Contribution Trend</h2>
                       <select className="db-select" value={trendRange} onChange={(e) => setTrendRange(e.target.value)}>
                         <option value="year">This Year</option>
@@ -869,12 +841,17 @@ function Dashboard() {
                     {trendValues.every((v) => v === 0) ? (
                       <p className="db-empty">No contributions yet.</p>
                     ) : (
-                      <BarChart
-                        xAxis={[{ scaleType: 'band', data: trendLabels }]}
-                        series={[{ data: trendValues, label: 'Contributed', color: '#e8341a' }]}
-                        height={190}
-                        grid={{ horizontal: true }}
-                      />
+                      <div className="db-chart-wrap">
+                        <BarChart
+                          xAxis={[{ scaleType: 'band', data: trendLabels }]}
+                          series={[{ data: trendValues, label: 'Contributed', color: '#e8341a' }]}
+                          height={200}
+                          borderRadius={6}
+                          margin={{ top: 14, right: 12, bottom: 26, left: 44 }}
+                          grid={{ horizontal: true }}
+                          slotProps={{ legend: { hidden: true } }}
+                        />
+                      </div>
                     )}
                     <div className="db-trend-footer">
                       <span className="db-trend-footer-label">Total Contribution (This Year)</span>
@@ -882,6 +859,61 @@ function Dashboard() {
                       <Delta value={thisYearDelta} suffix="vs last year" />
                     </div>
                   </div>
+                </div>
+
+                {/* ── Full-Width Horizontal Payment History ── */}
+                <div className="db-section db-section--full">
+                  <div className="db-section-head">
+                    <h2 className="db-section-title">Payment History</h2>
+                    <button className="db-section-link" onClick={() => setShowPaymentModal(true)}>View All</button>
+                  </div>
+                  {recentPayments.length === 0 ? (
+                    <p className="db-empty">No payments recorded yet.</p>
+                  ) : (
+                    <div className="db-scroll-table">
+                      <table className="db-table db-table--wide">
+                        <thead>
+                          <tr>
+                            <th>Ref</th>
+                            <th>Date</th>
+                            <th>Category</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>Receipt</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {recentPayments.map((p) => (
+                            <tr key={p.id}>
+                              <td><span className="db-ref">{p.payment_ref}</span></td>
+                              <td className="db-td-meta">{fmtDate(p.payment_date)}</td>
+                              <td>
+                                {p.category_name}
+                                {p.pending_payment_id && <span className="db-due-cleared-badge">Due Cleared</span>}
+                              </td>
+                              <td>
+                                <span className={`db-type-badge db-type-badge--${p.payment_type}`}>
+                                  {p.payment_type === 'qr' ? 'QR' : 'Cash'}
+                                </span>
+                              </td>
+                              <td className="db-amount">₹{fmt(p.amount)}</td>
+                              <td><span className="db-status-badge db-status-badge--cleared">Cleared</span></td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="db-receipt-btn"
+                                  onClick={() => openPaymentReceipt(p)}
+                                >
+                                  Receipt
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
 
                 {/* ── Row: My Attendance | Recent Attendance | My Rentals ── */}
@@ -897,7 +929,7 @@ function Dashboard() {
                       <div className="db-donut-wrap">
                         <div className="db-donut-box">
                           <PieChart
-                            series={[{ data: attendanceDonutData, innerRadius: 48, outerRadius: 70, paddingAngle: 2, cornerRadius: 3 }]}
+                            series={[{ data: attendanceDonutData, innerRadius: 48, outerRadius: 70, paddingAngle: 3, cornerRadius: 5 }]}
                             width={150} height={150}
                             hideLegend
                           />
@@ -991,13 +1023,14 @@ function Dashboard() {
                               <th>Period</th>
                               <th>Status</th>
                               <th>Amount</th>
+                              <th>Receipt</th>
                             </tr>
                           </thead>
                           <tbody>
                             {recentRentals.map((r) => (
                               <tr key={r.id}>
                                 <td><span className="db-ref">{r.rental_ref}</span></td>
-                                <td>{r.product_name}</td>
+                                <td>{r.items_summary || r.product_name}</td>
                                 <td className="db-td-meta">{fmtDate(r.start_date)} – {fmtDate(r.end_date)}</td>
                                 <td>
                                   <span className={`db-rental-badge db-rental-badge--${r.status}`}>
@@ -1005,6 +1038,15 @@ function Dashboard() {
                                   </span>
                                 </td>
                                 <td className="db-amount">₹{fmt(r.amount)}</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="db-receipt-btn"
+                                    onClick={() => openRentalReceipt(r)}
+                                  >
+                                    Receipt
+                                  </button>
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -1036,7 +1078,7 @@ function Dashboard() {
                 <div className="db-scroll-table db-scroll-table--tall">
                   <table className="db-table">
                     <thead>
-                      <tr><th>Ref</th><th>Date</th><th>Category</th><th>Type</th><th>Amount</th><th>Status</th></tr>
+                      <tr><th>Ref</th><th>Date</th><th>Category</th><th>Type</th><th>Amount</th><th>Status</th><th>Receipt</th></tr>
                     </thead>
                     <tbody>
                       {paymentHistory.map((p) => (
@@ -1050,6 +1092,15 @@ function Dashboard() {
                           <td><span className={`db-type-badge db-type-badge--${p.payment_type}`}>{p.payment_type === 'qr' ? 'QR' : 'Cash'}</span></td>
                           <td className="db-amount">₹{fmt(p.amount)}</td>
                           <td><span className="db-status-badge db-status-badge--cleared">Cleared</span></td>
+                          <td>
+                            <button
+                              type="button"
+                              className="db-receipt-btn"
+                              onClick={() => openPaymentReceipt(p)}
+                            >
+                              Receipt
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1123,16 +1174,25 @@ function Dashboard() {
               <div className="db-scroll-table db-scroll-table--tall">
                 <table className="db-table">
                   <thead>
-                    <tr><th>Ref</th><th>Item</th><th>Period</th><th>Status</th><th>Amount</th></tr>
+                    <tr><th>Ref</th><th>Item</th><th>Period</th><th>Status</th><th>Amount</th><th>Receipt</th></tr>
                   </thead>
                   <tbody>
                     {rentals.map((r) => (
                       <tr key={r.id}>
                         <td><span className="db-ref">{r.rental_ref}</span></td>
-                        <td>{r.product_name}</td>
+                        <td>{r.items_summary || r.product_name}</td>
                         <td className="db-td-meta">{fmtDate(r.start_date)} – {fmtDate(r.end_date)}</td>
                         <td><span className={`db-rental-badge db-rental-badge--${r.status}`}>{RENTAL_STATUS_LABEL[r.status] ?? r.status}</span></td>
                         <td className="db-amount">₹{fmt(r.amount)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="db-receipt-btn"
+                            onClick={() => openRentalReceipt(r)}
+                          >
+                            Receipt
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1194,6 +1254,13 @@ function Dashboard() {
           member={member}
           onClose={() => setShowEditProfile(false)}
           onSaved={() => { setShowEditProfile(false); loadAll(); refreshUser().catch(() => {}); }}
+        />
+      )}
+      {(receiptPayment || receiptRental) && (
+        <ReceiptModal
+          payment={receiptPayment}
+          rental={receiptRental}
+          onClose={() => { setReceiptPayment(null); setReceiptRental(null); }}
         />
       )}
     </div>

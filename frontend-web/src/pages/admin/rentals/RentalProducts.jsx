@@ -29,15 +29,15 @@ function ProductModal({ product, onClose, onSaved }) {
     if (!form.total_quantity || parseInt(form.total_quantity, 10) < 1) {
       return setError('Total quantity is required and must be at least 1.');
     }
-    if (!form.day_rate || Number(form.day_rate) <= 0) {
-      return setError('Day rate is required — it is the minimum charge for any rental of this product.');
+    if (form.day_rate !== '' && Number(form.day_rate) <= 0) {
+      return setError('Day rate must be greater than 0.');
     }
 
     const payload = {
       name: form.name.trim(),
       description: form.description || null,
       total_quantity: parseInt(form.total_quantity, 10),
-      day_rate: Number(form.day_rate),
+      day_rate: form.day_rate ? Number(form.day_rate) : null,
       month_rate: form.month_rate ? Number(form.month_rate) : null,
       year_rate: form.year_rate ? Number(form.year_rate) : null,
     };
@@ -109,17 +109,17 @@ function ProductModal({ product, onClose, onSaved }) {
 
             <div className="rp-row">
               <div className="rp-field">
-                <label className="rp-label">Day Rate (₹) *</label>
+                <label className="rp-label">Day Rate (₹)</label>
                 <input
                   type="number"
                   className="rp-input"
                   min="0"
                   step="0.01"
-                  placeholder="0.00"
+                  placeholder="Optional"
                   value={form.day_rate}
                   onChange={(e) => setForm((f) => ({ ...f, day_rate: e.target.value }))}
                 />
-                <p className="rp-hint">Minimum charge for any rental of this product.</p>
+                <p className="rp-hint">Optional daily rental rate.</p>
               </div>
               <div className="rp-field">
                 <label className="rp-label">Month Rate (₹)</label>
@@ -230,7 +230,10 @@ function RentalProducts() {
 
   const totalFleetUnits = products.reduce((sum, p) => sum + (Number(p.total_quantity) || 1), 0);
   const totalRentedUnits = products.reduce((sum, p) => sum + (Number(p.rented_quantity) || 0), 0);
-  const totalAvailableUnits = products.reduce((sum, p) => sum + (Number(p.available_quantity) || 0), 0);
+  const totalAvailableUnits = products.reduce(
+    (sum, p) => sum + (p.is_active ? (Number(p.available_quantity) || 0) : 0),
+    0
+  );
 
   return (
     <div className="admin-content rp-page">
@@ -295,8 +298,9 @@ function RentalProducts() {
               {products.map((p) => {
                 const total = Number(p.total_quantity) || 1;
                 const rented = Number(p.rented_quantity) || 0;
-                const avail = Number(p.available_quantity) !== undefined ? Number(p.available_quantity) : Math.max(0, total - rented);
-                const isOutOfStock = avail <= 0;
+                const rawAvail = Number(p.available_quantity) !== undefined ? Number(p.available_quantity) : Math.max(0, total - rented);
+                const avail = p.is_active ? rawAvail : 0;
+                const isOutOfStock = !p.is_active || avail <= 0;
 
                 return (
                   <tr key={p.id}>
@@ -314,7 +318,7 @@ function RentalProducts() {
                     </td>
                     <td>
                       <span className={`rp-qty-badge ${isOutOfStock ? 'rp-qty-badge--out' : avail <= 3 ? 'rp-qty-badge--low' : 'rp-qty-badge--avail'}`}>
-                        {avail} {isOutOfStock ? '(Out of stock)' : ''}
+                        {avail} {!p.is_active ? '(Inactive)' : isOutOfStock ? '(Out of stock)' : ''}
                       </span>
                     </td>
                     <td>{fmt(p.day_rate)}</td>

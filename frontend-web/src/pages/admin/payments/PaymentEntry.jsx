@@ -305,46 +305,51 @@ function PaymentEntry() {
   return (
     <div className="admin-content">
       <div className="admin-page-header">
-        <h1 className="admin-page-title">Record Cash Payment</h1>
-        <p className="admin-page-subtitle">Enter details to record a cash payment collected from a member</p>
+        <h1 className="admin-page-title">Record Payment</h1>
+        <p className="admin-page-subtitle">Select a member, collector, and payment mode to clear dues or record a payment</p>
       </div>
 
-      <div className="pe-layout">
-      <div className="pe-card">
-        {result && (
-          <div className="pe-success">
-            <div className="pe-success-text">
-              Payment recorded successfully! Reference: <strong>{result.payment_ref}</strong>
-            </div>
-            <div className="pe-success-actions">
-              <button
-                type="button"
-                className="pe-success-receipt-btn"
-                onClick={async () => {
-                  try {
-                    const full = await getPaymentById(result.id);
-                    if (full) setReceiptPayment(full);
-                  } catch {
-                    showToast('Could not load receipt.', 'error');
-                  }
-                }}
-              >
-                View Receipt
-              </button>
-              <button className="pe-success-close" onClick={() => setResult(null)}>×</button>
-            </div>
+      {result && (
+        <div className="pe-success pe-success--top">
+          <div className="pe-success-text">
+            Payment recorded successfully! Reference: <strong>{result.payment_ref}</strong>
           </div>
-        )}
-        {error && <div className="pe-error">{error}</div>}
+          <div className="pe-success-actions">
+            <button
+              type="button"
+              className="pe-success-receipt-btn"
+              onClick={async () => {
+                try {
+                  const full = await getPaymentById(result.id);
+                  if (full) setReceiptPayment(full);
+                } catch {
+                  showToast('Could not load receipt.', 'error');
+                }
+              }}
+            >
+              View Receipt
+            </button>
+            <button className="pe-success-close" onClick={() => setResult(null)}>×</button>
+          </div>
+        </div>
+      )}
 
-        <form className="pe-form" onSubmit={handleSubmit}>
+      {/* Common Top Horizontal Bar: Member, Collected By, Payment Type */}
+      <div className="pe-card pe-top-bar">
+        <div className="pe-top-grid">
           {/* Member */}
           <div className="pe-field">
             <label className="pe-label">Member *</label>
             {form.memberDisplay ? (
               <div className="pe-selected-pill">
                 {form.memberDisplay}
-                <button type="button" className="pe-pill-clear" onClick={() => setForm((f) => ({ ...f, member_id: '', memberDisplay: '' }))}>×</button>
+                <button
+                  type="button"
+                  className="pe-pill-clear"
+                  onClick={() => setForm((f) => ({ ...f, member_id: '', memberDisplay: '' }))}
+                >
+                  ×
+                </button>
               </div>
             ) : (
               <div className="pe-search-wrap">
@@ -411,7 +416,22 @@ function PaymentEntry() {
               </button>
             </div>
           </div>
+        </div>
+      </div>
 
+      {!form.member_id ? (
+        <div className="pe-card pe-select-prompt">
+          <p className="pe-select-prompt-text">
+            Choose a member above to clear pending dues or record a new payment.
+          </p>
+        </div>
+      ) : (
+      <div className="pe-layout">
+      <div className="pe-card">
+        <h3 className="pe-panel-title">Record New Payment</h3>
+        {error && <div className="pe-error">{error}</div>}
+
+        <form className="pe-form" onSubmit={handleSubmit}>
           <div className="pe-row">
             {/* Category */}
             <div className="pe-field">
@@ -468,8 +488,7 @@ function PaymentEntry() {
         </form>
       </div>
 
-      {form.member_id && (
-        <div className="pe-card pe-panel">
+      <div className="pe-card pe-panel">
           <h3 className="pe-panel-title">{form.memberDisplay || 'Member'}</h3>
 
           {panelLoading ? (
@@ -566,8 +585,8 @@ function PaymentEntry() {
             </>
           )}
         </div>
-      )}
       </div>
+      )}
       {receiptPayment && (
         <ReceiptModal
           payment={receiptPayment}

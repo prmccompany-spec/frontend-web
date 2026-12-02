@@ -7,6 +7,7 @@ import ExportPdfButton from '../../../components/ExportPdfButton/ExportPdfButton
 import ExportExcelButton from '../../../components/ExportExcelButton/ExportExcelButton';
 import ReceiptModal from '../../../components/ReceiptModal/ReceiptModal';
 import RentalProductsBadge from '../../../components/RentalProductsBadge/RentalProductsBadge';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
 import { showToast } from '../../../components/Toast/toastBus';
 import './RentalHistory.css';
 
@@ -136,42 +137,90 @@ function ReturnModal({ rental, products = [], onClose, onSettled }) {
   const refundAmount = Math.abs(diff);
   const balanceDue = diff;
 
-  const handleSubmit = async (e) => {
+  const [confirmConfig, setConfirmConfig] = useState(null);
+
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
     if (!endDate) return setError('Select the actual return date.');
     if (new Date(endDate) <= new Date(rental.start_date)) return setError('Return date must be after the start date.');
     if (!amount || Number(amount) <= 0) return setError('Enter a valid amount.');
 
-    setSubmitting(true);
-    try {
-      const res = await returnRental(rental.id, {
-        end_date: endDate,
-        amount: Number(amount),
-        settlement_payment_type: (isBalance || isRefund) ? settlementType : undefined,
-      });
+    const snapshot = {
+      endDate,
+      amountNum: Number(amount),
+      settlementType,
+      isBalance,
+      isRefund,
+      refundAmount,
+      balanceDue,
+    };
 
-      showToast(
-        isRefund
-          ? `Rental returned! Refunded ₹${fmt(refundAmount)} to renter.`
-          : isBalance
-          ? `Rental returned! Collected balance ₹${fmt(balanceDue)}.`
-          : 'Rental returned and settled successfully!',
-        'success'
-      );
+    const renterName = rental.member_name || rental.renter_name || 'Renter';
+    const settleLabel = snapshot.isRefund
+      ? `Refund ₹${fmt(snapshot.refundAmount)} (${snapshot.settlementType === 'qr' ? 'QR Code' : 'Cash'})`
+      : snapshot.isBalance
+      ? `Collect ₹${fmt(snapshot.balanceDue)} (${snapshot.settlementType === 'qr' ? 'QR Code' : 'Cash'})`
+      : '₹0.00 (Fully Settled)';
 
-      onSettled(res?.data || {
-        ...rental,
-        status: 'returned',
-        end_date: endDate,
-        amount: Number(amount),
-        settlement_payment_type: (isBalance || isRefund) ? settlementType : undefined,
-        returned_at: new Date().toISOString(),
-      });
-    } catch (err) {
-      setError(err.response?.data?.message ?? 'Failed to record return.');
-      setSubmitting(false);
-    }
+    setConfirmConfig({
+      title: 'Confirm Rental Settlement',
+      subtitle: 'Verify the return and settlement details before completing.',
+      confirmLabel: snapshot.isRefund
+        ? `Confirm Refund ₹${fmt(snapshot.refundAmount)}`
+        : snapshot.isBalance
+        ? `Confirm Collect ₹${fmt(snapshot.balanceDue)}`
+        : 'Confirm Return & Settle',
+      successTitle: 'Rental Settled!',
+      successSubtitle: snapshot.isRefund
+        ? `Refunded ₹${fmt(snapshot.refundAmount)} to ${renterName}.`
+        : snapshot.isBalance
+        ? `Collected balance ₹${fmt(snapshot.balanceDue)} from ${renterName}.`
+        : 'Rental returned and settled successfully.',
+      details: [
+        { label: 'Rental Ref', value: rental.rental_ref || `#${rental.id}` },
+        { label: 'Renter', value: renterName },
+        { label: 'Final Total', value: `₹${fmt(snapshot.amountNum)}` },
+        { label: 'Advance Paid', value: `₹${fmt(advance)}` },
+        { label: snapshot.isRefund ? 'Refund to Renter' : 'Settlement', value: settleLabel, highlight: true },
+      ],
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          const res = await returnRental(rental.id, {
+            end_date: snapshot.endDate,
+            amount: snapshot.amountNum,
+            settlement_payment_type: (snapshot.isBalance || snapshot.isRefund) ? snapshot.settlementType : undefined,
+          });
+
+          showToast(
+            snapshot.isRefund
+              ? `Rental returned! Refunded ₹${fmt(snapshot.refundAmount)} to renter.`
+              : snapshot.isBalance
+              ? `Rental returned! Collected balance ₹${fmt(snapshot.balanceDue)}.`
+              : 'Rental returned and settled successfully!',
+            'success'
+          );
+
+          return res?.data || {
+            ...rental,
+            status: 'returned',
+            end_date: snapshot.endDate,
+            amount: snapshot.amountNum,
+            settlement_payment_type: (snapshot.isBalance || snapshot.isRefund) ? snapshot.settlementType : undefined,
+            returned_at: new Date().toISOString(),
+          };
+        } catch (err) {
+          setError(err.response?.data?.message ?? 'Failed to record return.');
+          throw err;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+      onAfterSuccess: (settled) => {
+        if (settled) onSettled(settled);
+      },
+    });
   };
 
   const bookedItems = rental.items && rental.items.length > 0
@@ -329,6 +378,18 @@ function ReturnModal({ rental, products = [], onClose, onSettled }) {
           </div>
         </form>
       </div>
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onAfterSuccess={confirmConfig?.onAfterSuccess}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

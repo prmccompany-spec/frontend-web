@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getPendingPayments, getMembers } from '../../../services/memberService';
+import { getPendingPayments, getMembers, waivePendingPayment } from '../../../services/memberService';
 import { matchesIdOrText } from '../../../utils/memberSearch';
 import { exportTableToPdf } from '../../../utils/pdfExport';
 import { exportTableToExcel } from '../../../utils/excelExport';
 import ExportPdfButton from '../../../components/ExportPdfButton/ExportPdfButton';
 import ExportExcelButton from '../../../components/ExportExcelButton/ExportExcelButton';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
+import { showToast } from '../../../components/Toast/toastBus';
 import './DueTracker.css';
 
 const fmt = (val) =>
@@ -32,6 +34,7 @@ const TABS = [
   { key: 'today', label: 'Due Today' },
   { key: 'member', label: 'Member-wise' },
   { key: 'date', label: 'Date-wise' },
+  { key: 'waived', label: 'Waived' },
 ];
 
 function StatCard({ label, value, sub, accent }) {
@@ -57,7 +60,7 @@ function DaysBadge({ due }) {
   return <span className="dt-badge dt-badge--upcoming">In {Math.abs(due.daysOverdue)}d</span>;
 }
 
-function DueRow({ due, showMember }) {
+function DueRow({ due, showMember, onPay, onWaive }) {
   return (
     <tr>
       {showMember && (
@@ -74,11 +77,29 @@ function DueRow({ due, showMember }) {
       <td>{fmtDate(due.due_date)}</td>
       <td><DaysBadge due={due} /></td>
       <td className="dt-td-meta">{due.phone || '—'}</td>
+      <td>
+        <div className="dt-row-actions">
+          <button
+            type="button"
+            className="dt-action-btn dt-action-btn--pay"
+            onClick={() => onPay(due)}
+          >
+            Pay
+          </button>
+          <button
+            type="button"
+            className="dt-action-btn dt-action-btn--waive"
+            onClick={() => onWaive(due)}
+          >
+            Waive
+          </button>
+        </div>
+      </td>
     </tr>
   );
 }
 
-function DueTable({ dues, showMember = true, emptyText }) {
+function DueTable({ dues, showMember = true, emptyText, onPay, onWaive }) {
   if (dues.length === 0) {
     return <p className="dt-empty">{emptyText}</p>;
   }
@@ -93,11 +114,12 @@ function DueTable({ dues, showMember = true, emptyText }) {
             <th>Due Date</th>
             <th>Status</th>
             <th>Contact</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
           {dues.map((d) => (
-            <DueRow key={d.id} due={d} showMember={showMember} />
+            <DueRow key={d.id} due={d} showMember={showMember} onPay={onPay} onWaive={onWaive} />
           ))}
         </tbody>
       </table>
@@ -113,6 +135,10 @@ function DueTracker() {
   const [activeTab, setActiveTab] = useState('overdue');
   const [search, setSearch] = useState('');
   const [expandedMember, setExpandedMember] = useState(null);
+  const [waiveTarget, setWaiveTarget] = useState(null);
+  const [waiveNotes, setWaiveNotes] = useState('');
+  const [waiveError, setWaiveError] = useState('');
+  const [confirmConfig, setConfirmConfig] = useState(null);
 
   useEffect(() => {
     Promise.all([
@@ -203,6 +229,68 @@ function DueTracker() {
   const overdueTotal = overdueDues.reduce((s, d) => s + Number(d.amount), 0);
   const overdueMemberCount = new Set(overdueDues.map((d) => d.member_id)).size;
   const todayTotal = todayDues.reduce((s, d) => s + Number(d.amount), 0);
+
+  const waivedDues = useMemo(() => {
+    const q = search.trim();
+    return dues
+      .filter((d) => d.status === 'waived')
+      .map((d) => ({ ...d, phone: phoneByMember.get(d.member_id) }))
+      .filter((d) => !q || matchesIdOrText(d.member_code, [d.member_name, d.title, d.category_name, d.notes], q));
+  }, [dues, phoneByMember, search]);
+
+  const handlePayDue = (due) => {
+    navigate('/admin/payments/entry', {
+      state: { memberId: due.member_id, dueId: due.id },
+    });
+  };
+
+  const openWaiveModal = (due) => {
+    setWaiveTarget(due);
+    setWaiveNotes('');
+    setWaiveError('');
+  };
+
+  const handleWaiveSubmit = (e) => {
+    e.preventDefault();
+    setWaiveError('');
+    const reason = waiveNotes.trim();
+    if (!reason) {
+      return setWaiveError('Waiver reason / notes is mandatory.');
+    }
+
+    const target = waiveTarget;
+    setConfirmConfig({
+      title: 'Confirm Waive Due',
+      subtitle: 'Waiving marks this due as closed without collecting payment.',
+      confirmLabel: 'Confirm & Waive Due',
+      successTitle: 'Due Waived!',
+      successSubtitle: `${target.title} for ${target.member_name} has been waived.`,
+      details: [
+        { label: 'Member', value: `${target.member_name}${target.member_code ? ` (${target.member_code})` : ''}` },
+        { label: 'Due', value: `${target.title} (${target.category_name})` },
+        { label: 'Amount', value: `₹${fmt(target.amount)}`, highlight: true },
+        { label: 'Waiver Notes', value: reason },
+      ],
+      onConfirm: async () => {
+        try {
+          await waivePendingPayment(target.id, reason);
+          setDues((prev) =>
+            prev.map((d) => (d.id === target.id ? { ...d, status: 'waived', notes: reason } : d))
+          );
+          showToast(`Waived "${target.title}" for ${target.member_name}.`, 'success');
+        } catch (err) {
+          const msg = err.response?.data?.message || 'Failed to waive due.';
+          setWaiveError(msg);
+          showToast(msg, 'error');
+          throw err;
+        }
+      },
+      onAfterSuccess: () => {
+        setWaiveTarget(null);
+        setWaiveNotes('');
+      },
+    });
+  };
 
   const handleExport = () => exportTableToPdf({
     title: 'Due Tracker — Outstanding Dues',
@@ -319,13 +407,23 @@ function DueTracker() {
 
       {activeTab === 'overdue' && (
         <div className="dt-section">
-          <DueTable dues={overdueDues} emptyText="No overdue dues right now — everything is on track." />
+          <DueTable
+            dues={overdueDues}
+            emptyText="No overdue dues right now — everything is on track."
+            onPay={handlePayDue}
+            onWaive={openWaiveModal}
+          />
         </div>
       )}
 
       {activeTab === 'today' && (
         <div className="dt-section">
-          <DueTable dues={todayDues} emptyText="No dues fall due today." />
+          <DueTable
+            dues={todayDues}
+            emptyText="No dues fall due today."
+            onPay={handlePayDue}
+            onWaive={openWaiveModal}
+          />
         </div>
       )}
 
@@ -358,10 +456,16 @@ function DueTracker() {
                     </button>
                     {isOpen && (
                       <div className="dt-member-body">
-                        <DueTable dues={g.dues} showMember={false} emptyText="No dues." />
+                        <DueTable
+                          dues={g.dues}
+                          showMember={false}
+                          emptyText="No dues."
+                          onPay={handlePayDue}
+                          onWaive={openWaiveModal}
+                        />
                         <button
                           className="dt-record-btn"
-                          onClick={() => navigate('/admin/payments/entry')}
+                          onClick={() => navigate('/admin/payments/entry', { state: { memberId: g.member_id } })}
                         >
                           Record Payment
                         </button>
@@ -395,7 +499,12 @@ function DueTracker() {
                       <span className="dt-td-meta">{groupDues.length} due{groupDues.length !== 1 ? 's' : ''}</span>
                       <span className="dt-amount">₹{fmt(groupTotal)}</span>
                     </div>
-                    <DueTable dues={groupDues} emptyText="No dues." />
+                    <DueTable
+                      dues={groupDues}
+                      emptyText="No dues."
+                      onPay={handlePayDue}
+                      onWaive={openWaiveModal}
+                    />
                   </div>
                 );
               })}
@@ -403,6 +512,117 @@ function DueTracker() {
           )}
         </div>
       )}
+
+      {activeTab === 'waived' && (
+        <div className="dt-section">
+          {waivedDues.length === 0 ? (
+            <p className="dt-empty">No waived dues found.</p>
+          ) : (
+            <div className="dt-table-wrap">
+              <table className="dt-table">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Due</th>
+                    <th>Amount</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                    <th>Waiver Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waivedDues.map((d) => (
+                    <tr key={d.id}>
+                      <td>
+                        <div className="dt-bold">{d.member_name}</div>
+                        <div className="dt-td-meta">{d.member_code}</div>
+                      </td>
+                      <td>
+                        <div className="dt-bold">{d.title}</div>
+                        <div className="dt-td-meta">{d.category_name}</div>
+                      </td>
+                      <td className="dt-amount">₹{fmt(d.amount)}</td>
+                      <td>{fmtDate(d.due_date)}</td>
+                      <td><span className="dt-badge dt-badge--waived">Waived</span></td>
+                      <td className="dt-td-meta">{d.notes || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {waiveTarget && (
+        <div className="dt-waive-overlay" onClick={() => setWaiveTarget(null)}>
+          <div className="dt-waive-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="dt-waive-header">
+              <div>
+                <h2 className="dt-waive-title">Waive Due</h2>
+                <p className="dt-waive-subtitle">
+                  {waiveTarget.member_name} ({waiveTarget.member_code}) · {waiveTarget.title} — ₹{fmt(waiveTarget.amount)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="dt-waive-close"
+                onClick={() => setWaiveTarget(null)}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleWaiveSubmit} className="dt-waive-body">
+              {waiveError && <div className="dt-waive-error">{waiveError}</div>}
+              <label className="dt-waive-label" htmlFor="dt-waive-notes">
+                Waiver Reason / Notes *
+              </label>
+              <textarea
+                id="dt-waive-notes"
+                className="dt-waive-textarea"
+                rows={3}
+                placeholder="Enter mandatory reason for waiving this due (e.g., approved exemption, deceased, financial hardship)…"
+                value={waiveNotes}
+                onChange={(e) => {
+                  setWaiveNotes(e.target.value);
+                  if (waiveError) setWaiveError('');
+                }}
+                required
+              />
+              <div className="dt-waive-footer">
+                <button
+                  type="button"
+                  className="dt-waive-btn dt-waive-btn--cancel"
+                  onClick={() => setWaiveTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="dt-waive-btn dt-waive-btn--submit"
+                  disabled={!waiveNotes.trim()}
+                >
+                  Waive Due
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onAfterSuccess={confirmConfig?.onAfterSuccess}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

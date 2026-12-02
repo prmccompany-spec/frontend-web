@@ -6,6 +6,7 @@ import { exportTableToExcel } from '../../../utils/excelExport';
 import ExportPdfButton from '../../../components/ExportPdfButton/ExportPdfButton';
 import ExportExcelButton from '../../../components/ExportExcelButton/ExportExcelButton';
 import ReceiptModal from '../../../components/ReceiptModal/ReceiptModal';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
 import { showToast } from '../../../components/Toast/toastBus';
 import './PaymentHistory.css';
 
@@ -25,8 +26,9 @@ function PaymentModal({ categories, payment, onClose, onSaved }) {
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [confirmConfig, setConfirmConfig] = useState(null);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
 
@@ -34,24 +36,47 @@ function PaymentModal({ categories, payment, onClose, onSaved }) {
     if (!form.amount || Number(form.amount) <= 0) return setError('Enter a valid amount.');
     if (!form.payment_date) return setError('Please select a payment date.');
 
-    setSubmitting(true);
-    try {
-      await updatePayment(payment.id, {
-        category_id: Number(form.category_id),
-        amount: Number(form.amount),
-        payment_date: form.payment_date,
-        payment_type: form.payment_type,
-        notes: form.notes,
-      });
-      showToast('Payment updated successfully.', 'success');
-      onSaved();
-    } catch (err) {
-      const message = err.response?.data?.message ?? 'Failed to update payment.';
-      setError(message);
-      showToast(message, 'error');
-    } finally {
-      setSubmitting(false);
-    }
+    const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
+    const snapshot = { ...form };
+
+    setConfirmConfig({
+      title: 'Confirm Update Payment',
+      subtitle: 'Verify the updated payment details before saving.',
+      confirmLabel: 'Confirm & Save',
+      successTitle: 'Payment Updated!',
+      successSubtitle: `${payment.payment_ref} updated to ₹${fmt(snapshot.amount)}.`,
+      details: [
+        { label: 'Payment Ref', value: payment.payment_ref },
+        { label: 'Member', value: payment.member_name },
+        { label: 'Category', value: catName },
+        { label: 'Payment Date', value: fmtDate(snapshot.payment_date) },
+        { label: 'Payment Mode', value: snapshot.payment_type === 'qr' ? 'QR Code' : 'Cash' },
+        { label: 'Amount', value: `₹${fmt(snapshot.amount)}`, highlight: true },
+      ],
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          await updatePayment(payment.id, {
+            category_id: Number(snapshot.category_id),
+            amount: Number(snapshot.amount),
+            payment_date: snapshot.payment_date,
+            payment_type: snapshot.payment_type,
+            notes: snapshot.notes,
+          });
+          showToast('Payment updated successfully.', 'success');
+        } catch (err) {
+          const message = err.response?.data?.message ?? 'Failed to update payment.';
+          setError(message);
+          showToast(message, 'error');
+          throw err;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+      onAfterSuccess: () => {
+        onSaved();
+      },
+    });
   };
 
   return (
@@ -104,6 +129,18 @@ function PaymentModal({ categories, payment, onClose, onSaved }) {
           </div>
         </form>
       </div>
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onAfterSuccess={confirmConfig?.onAfterSuccess}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

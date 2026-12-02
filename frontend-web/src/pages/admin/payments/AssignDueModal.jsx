@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getCategories } from '../../../services/paymentService';
 import { getPendingPayments, createPendingPayment, deletePendingPayment } from '../../../services/memberService';
+import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
 import './AssignDueModal.css';
 
 // Local calendar date, not UTC — toISOString() converts to UTC first, so
@@ -23,6 +24,7 @@ function AssignDueModal({ member, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [assignedMsg, setAssignedMsg] = useState('');
+  const [confirmConfig, setConfirmConfig] = useState(null);
 
   const loadPendings = useCallback(() => {
     setPendingsLoading(true);
@@ -50,15 +52,19 @@ function AssignDueModal({ member, onClose }) {
 
   const handleCategoryChange = (e) => {
     const cat = categories.find((c) => String(c.id) === e.target.value);
+    const isAnnual = cat && (Number(cat.id) === 1 || /annual/i.test(cat.name));
+    const now = new Date();
+    const cycleYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
     setForm((f) => ({
       ...f,
       category_id: e.target.value,
-      title: f.title || cat?.name || '',
+      title: f.title || (isAnnual ? `Annual Fee ${cycleYear}` : cat?.name || ''),
+      due_date: f.due_date || (isAnnual ? `${cycleYear + 1}-03-31` : ''),
       amount: f.amount || (cat?.default_amount ? String(cat.default_amount) : ''),
     }));
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     setFormError('');
     setAssignedMsg('');
@@ -67,24 +73,44 @@ function AssignDueModal({ member, onClose }) {
     if (!form.title.trim()) return setFormError('Please enter a due title.');
     if (!form.amount || Number(form.amount) <= 0) return setFormError('Enter a valid amount.');
 
-    setSubmitting(true);
-    try {
-      await createPendingPayment({
-        member_id: member.id,
-        category_id: Number(form.category_id),
-        title: form.title.trim(),
-        amount: Number(form.amount),
-        due_date: form.due_date || null,
-        notes: form.notes || null,
-      });
-      setAssignedMsg(`Assigned ${form.title.trim()} — ₹${Number(form.amount).toLocaleString('en-IN')}.`);
-      setForm({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
-      loadPendings();
-    } catch (err) {
-      setFormError(err.response?.data?.message ?? 'Failed to assign due.');
-    } finally {
-      setSubmitting(false);
-    }
+    const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
+    const snapshot = { ...form, title: form.title.trim(), amountNum: Number(form.amount) };
+
+    setConfirmConfig({
+      title: 'Confirm Assign Due',
+      subtitle: 'Verify the due details before assigning to this member.',
+      confirmLabel: 'Confirm & Assign Due',
+      successTitle: 'Due Assigned!',
+      successSubtitle: `${snapshot.title} (₹${snapshot.amountNum.toLocaleString('en-IN')}) assigned to ${member.name}.`,
+      details: [
+        { label: 'Member', value: `${member.name} (${member.member_id})` },
+        { label: 'Category', value: catName },
+        { label: 'Due Title', value: snapshot.title },
+        ...(snapshot.due_date ? [{ label: 'Due Date', value: snapshot.due_date }] : []),
+        { label: 'Amount', value: `₹${snapshot.amountNum.toLocaleString('en-IN')}`, highlight: true },
+      ],
+      onConfirm: async () => {
+        setSubmitting(true);
+        try {
+          await createPendingPayment({
+            member_id: member.id,
+            category_id: Number(snapshot.category_id),
+            title: snapshot.title,
+            amount: snapshot.amountNum,
+            due_date: snapshot.due_date || null,
+            notes: snapshot.notes || null,
+          });
+          setAssignedMsg(`Assigned ${snapshot.title} — ₹${snapshot.amountNum.toLocaleString('en-IN')}.`);
+          setForm({ category_id: '', title: '', amount: '', due_date: '', notes: '' });
+          loadPendings();
+        } catch (err) {
+          setFormError(err.response?.data?.message ?? 'Failed to assign due.');
+          throw err;
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    });
   };
 
   const totalPending = pendings
@@ -216,6 +242,17 @@ function AssignDueModal({ member, onClose }) {
           </form>
         </div>
       </div>
+      <PaymentConfirmModal
+        isOpen={Boolean(confirmConfig)}
+        title={confirmConfig?.title}
+        subtitle={confirmConfig?.subtitle}
+        confirmLabel={confirmConfig?.confirmLabel}
+        successTitle={confirmConfig?.successTitle}
+        successSubtitle={confirmConfig?.successSubtitle}
+        details={confirmConfig?.details || []}
+        onConfirm={confirmConfig?.onConfirm}
+        onClose={() => setConfirmConfig(null)}
+      />
     </div>
   );
 }

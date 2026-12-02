@@ -1,4 +1,4 @@
-import { query } from '../config/database.js';
+import { query, withTransaction } from '../config/database.js';
 
 const PENDING_PAYMENT_SELECT = `
   SELECT pp.*, c.name AS category_name
@@ -74,4 +74,32 @@ export const markPendingPaymentPaidTx = async (connection, id) => {
 
 export const deletePendingPayment = async (id) => {
   return await query('DELETE FROM pending_payments WHERE id = ?', [id]);
+};
+
+export const createBulkPendingPayments = async ({ member_ids, category_id, title, amount, due_date = null, notes = null }) => {
+  return await withTransaction(async (connection) => {
+    const CHUNK = 500;
+    let totalInserted = 0;
+    for (let i = 0; i < member_ids.length; i += CHUNK) {
+      const slice = member_ids.slice(i, i + CHUNK);
+      const placeholders = slice.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+      const params = [];
+      for (const memberId of slice) {
+        params.push(memberId, category_id, title, amount, due_date, notes);
+      }
+      const [result] = await connection.execute(
+        `INSERT INTO pending_payments (member_id, category_id, title, amount, due_date, notes) VALUES ${placeholders}`,
+        params
+      );
+      totalInserted += result.affectedRows || slice.length;
+    }
+    return totalInserted;
+  });
+};
+
+export const waivePendingPayment = async (id, notes) => {
+  return await query(
+    "UPDATE pending_payments SET status = 'waived', notes = ?, updated_at = NOW() WHERE id = ? AND status = 'pending'",
+    [notes, id]
+  );
 };

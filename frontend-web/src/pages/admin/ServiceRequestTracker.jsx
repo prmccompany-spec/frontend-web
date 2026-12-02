@@ -3,7 +3,9 @@ import { getAllRequests, getRequestDetail } from '../../services/serviceRequestS
 import { getWorkflowSteps } from '../../services/serviceService';
 import { resolveFileUrl } from '../../utils/fileUrl';
 import { exportTableToPdf } from '../../utils/pdfExport';
+import { exportTableToExcel } from '../../utils/excelExport';
 import ExportPdfButton from '../../components/ExportPdfButton/ExportPdfButton';
+import ExportExcelButton from '../../components/ExportExcelButton/ExportExcelButton';
 import ServiceTemplateModal from '../../components/ServiceTemplateModal/ServiceTemplateModal';
 import './ServiceRequestTracker.css';
 
@@ -240,6 +242,37 @@ function ServiceRequestTracker() {
     filename: 'service-request-tracker',
   });
 
+  const handleExportExcel = () => exportTableToExcel({
+    title: `Service Request Tracker — ${activeTabLabel}`,
+    subtitle: search ? `Search "${search}"` : 'All records in this view',
+    summary: [{ label: 'Requests', value: shown.length }],
+    columns: [
+      { header: 'Request No', key: 'requestNo' },
+      { header: 'Member', key: 'member' },
+      { header: 'Service', key: 'service' },
+      { header: 'Status', key: 'status' },
+      { header: 'Submitted', key: 'submitted' },
+      { header: 'Completed', key: 'completed' },
+    ],
+    rows: shown.map((r) => ({
+      requestNo: r.request_no,
+      member: `${r.member_name}${r.member_code ? ` (${r.member_code})` : ''}`,
+      service: r.service_name,
+      status: STATUS_LABEL[r.status] ?? r.status,
+      submitted: fmtDate(r.submitted_at),
+      completed: fmtDate(r.completed_at),
+    })),
+    totalRow: {
+      requestNo: 'Total',
+      member: `${shown.length} requests`,
+      service: '',
+      status: '',
+      submitted: '',
+      completed: '',
+    },
+    filename: 'service-request-tracker',
+  });
+
   const totalRequests = requests.length;
   const totalAwaiting = requests.filter((r) => ACTIVE_STATUSES.includes(r.status)).length;
   const totalCompleted = requests.filter((r) => r.status === 'COMPLETED').length;
@@ -288,6 +321,7 @@ function ServiceRequestTracker() {
           onChange={(e) => setSearch(e.target.value)}
         />
         <ExportPdfButton onExport={handleExport} disabled={shown.length === 0} />
+        <ExportExcelButton onExport={handleExportExcel} disabled={shown.length === 0} />
       </div>
 
       <div className="rt-section">

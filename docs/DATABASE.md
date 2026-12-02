@@ -717,8 +717,85 @@ VALUES (
   'Marriage Engagement Consent Form (திருமண நிச்சய தாம்பூல ஒப்புதல் படிவம்)',
   'marriage-engagement-consent',
   'Digital interactive form for திருமண நிச்சய தாம்பூல ஒப்புதல் படிவம் with print-ready Tamil output.',
-  '<div class="mec-form">...</div>',
-  '[{"section":"First Party Details (முதல் தரப்பினர்)","fields":[...]}]',
+  '<div class="mec-form">
+  <div class="mec-header">
+    <div class="mec-invoc">உ<br/>ஸ்ரீ ராமஜெயம்</div>
+    <h1 class="mec-org">இராஜபாளையம் ரவிகுல க்ஷத்திரிய ராஜுக்கள் மகாசபை</h1>
+    <div class="mec-title-box">திருமண நிச்சய தாம்பூல ஒப்புதல் படிவம்</div>
+  </div>
+
+  <div class="mec-party">
+    <div class="mec-row"><span>இராஜபாளையம்</span><span class="mec-val mec-grow">{{p1_kottai}}</span><span>கோட்டையைச் சேர்ந்த</span></div>
+    <div class="mec-row"><span>கதவு எண்</span><span class="mec-val mec-sm">{{p1_door_no}}</span><span>தெரு</span><span class="mec-val mec-grow">{{p1_street}}</span><span>வசிக்கும்</span></div>
+    <div class="mec-row"><span>திரு.</span><span class="mec-val mec-grow">{{p1_mr}}</span><span>அவர்களின்</span></div>
+    <div class="mec-row"><span>திருமதி.</span><span class="mec-val mec-grow">{{p1_mrs}}</span><span>அவர்களின்</span></div>
+    <div class="mec-row"><span class="mec-val mec-lbl">{{p1_relation}}</span><span class="mec-val mec-grow">{{p1_child_name}}</span><span>வயது</span><span class="mec-val mec-sm">{{p1_age}}</span></div>
+    <div class="mec-row"><span>கல்வி</span><span class="mec-val mec-grow">{{p1_education}}</span><span>தொழில்</span><span class="mec-val mec-grow">{{p1_occupation}}</span></div>
+  </div>
+
+  <div class="mec-party">
+    <div class="mec-row"><span>நானும் மேற்படி இராஜபாளையம்</span><span class="mec-val mec-grow">{{p2_kottai}}</span><span>கோட்டையைச் சேர்ந்த</span></div>
+    <div class="mec-row"><span>கதவு எண்</span><span class="mec-val mec-sm">{{p2_door_no}}</span><span>தெரு</span><span class="mec-val mec-grow">{{p2_street}}</span><span>வசிக்கும்</span></div>
+    <div class="mec-row"><span>திரு.</span><span class="mec-val mec-grow">{{p2_mr}}</span><span>அவர்களின்</span></div>
+    <div class="mec-row"><span>திருமதி.</span><span class="mec-val mec-grow">{{p2_mrs}}</span><span>அவர்களின்</span></div>
+    <div class="mec-row"><span class="mec-val mec-lbl">{{p2_relation}}</span><span class="mec-val mec-grow">{{p2_child_name}}</span><span>வயது</span><span class="mec-val mec-sm">{{p2_age}}</span></div>
+    <div class="mec-row"><span>கல்வி</span><span class="mec-val mec-grow">{{p2_education}}</span><span>தொழில்</span><span class="mec-val mec-grow">{{p2_occupation}}</span></div>
+  </div>
+
+  <p class="mec-decl">
+    ஆகிய நானும், எங்கள் இருவர் பற்றிய அனைத்து விபரங்களையும் தெளிவாக தெரிந்த பின்னர் பெரியோர்களால் நிச்சயிக்கப்பட்ட இத்திருமண நிச்சய தாம்பூலத்தைச் சமர்ப்பிக்க ஒப்புக் கொள்கிறோம். இத்திருமண நிச்சய தாம்பூல ஒப்புதல் உறுதியானது, இறுதியானது என கையொப்பம் இடுகிறோம்.
+  </p>
+
+  <div class="mec-schedule">
+    <div>நிச்சய தாம்பூல நாள் : <span class="mec-val mec-mid">{{engagement_date}}</span></div>
+    <div>நேரம் : <span class="mec-val mec-mid">{{engagement_time}}</span></div>
+  </div>
+
+  <div class="mec-photos">
+    <div class="mec-photo-box">மணமகன்<br/>போட்டோ</div>
+    <div class="mec-photo-box">மணமகள்<br/>போட்டோ</div>
+  </div>
+
+  <div class="mec-sigs">
+    <div class="mec-sig-col">
+      <div class="mec-sig-title">மணமகன் கையெழுத்து</div>
+      <div>1. தகப்பனார் / கார்டியன் ______________________</div>
+      <div>2. தாயார் ______________________</div>
+      <div class="mec-sig-right">கோட்டை தாயாதியார்</div>
+      <div class="mec-witness">
+        <div>1. கையெழுத்து ______________________</div>
+        <div>பெயர் ______________________</div>
+        <div>விலாசம் ______________________</div>
+        <div class="mec-sig-right">கோட்டை சாவடி கமிட்டி மெம்பர்</div>
+      </div>
+      <div class="mec-witness">
+        <div>2. கையெழுத்து ______________________</div>
+        <div>பெயர் ______________________</div>
+        <div>விலாசம் ______________________</div>
+      </div>
+    </div>
+
+    <div class="mec-sig-col">
+      <div class="mec-sig-title">மணமகள் கையெழுத்து</div>
+      <div>1. தகப்பனார் / கார்டியன் ______________________</div>
+      <div>2. தாயார் ______________________</div>
+      <div class="mec-sig-right">கோட்டை தாயாதியார்</div>
+      <div class="mec-witness">
+        <div>1. கையெழுத்து ______________________</div>
+        <div>பெயர் ______________________</div>
+        <div>விலாசம் ______________________</div>
+        <div class="mec-sig-right">கோட்டை சாவடி கமிட்டி மெம்பர்</div>
+      </div>
+      <div class="mec-witness">
+        <div>2. கையெழுத்து ______________________</div>
+        <div>பெயர் ______________________</div>
+        <div>விலாசம் ______________________</div>
+      </div>
+      <div class="mec-sig-right mec-pres">கோட்டைத் தலைவர்</div>
+    </div>
+  </div>
+</div>',
+  '[{"section":"First Party Details (முதல் தரப்பினர்)","fields":[{"key":"p1_kottai","label":"Kottai (கோட்டை)","type":"text","required":true,"placeholder":"e.g. மேலக்கோட்டை"},{"key":"p1_door_no","label":"Door No (கதவு எண்)","type":"text","required":true,"placeholder":"e.g. 12/A"},{"key":"p1_street","label":"Street (தெரு)","type":"text","required":true,"placeholder":"Street name"},{"key":"p1_mr","label":"Father / Mr. (திரு.)","type":"text","required":true},{"key":"p1_mrs","label":"Mother / Mrs. (திருமதி.)","type":"text","required":true},{"key":"p1_relation","label":"Relation (குமாரர் / குமாரத்தி)","type":"select","options":["குமாரர்","குமாரத்தி"],"required":true},{"key":"p1_child_name","label":"Groom / Bride Name (பெயர்)","type":"text","required":true},{"key":"p1_age","label":"Age (வயது)","type":"number","required":true},{"key":"p1_education","label":"Education (கல்வி)","type":"text","required":true},{"key":"p1_occupation","label":"Occupation (தொழில்)","type":"text","required":true}]},{"section":"Second Party Details (இரண்டாம் தரப்பினர்)","fields":[{"key":"p2_kottai","label":"Kottai (கோட்டை)","type":"text","required":true,"placeholder":"e.g. கீழக்கோட்டை"},{"key":"p2_door_no","label":"Door No (கதவு எண்)","type":"text","required":true,"placeholder":"e.g. 45"},{"key":"p2_street","label":"Street (தெரு)","type":"text","required":true,"placeholder":"Street name"},{"key":"p2_mr","label":"Father / Mr. (திரு.)","type":"text","required":true},{"key":"p2_mrs","label":"Mother / Mrs. (திருமதி.)","type":"text","required":true},{"key":"p2_relation","label":"Relation (குமாரர் / குமாரத்தி)","type":"select","options":["குமாரத்தி","குமாரர்"],"required":true},{"key":"p2_child_name","label":"Bride / Groom Name (பெயர்)","type":"text","required":true},{"key":"p2_age","label":"Age (வயது)","type":"number","required":true},{"key":"p2_education","label":"Education (கல்வி)","type":"text","required":true},{"key":"p2_occupation","label":"Occupation (தொழில்)","type":"text","required":true}]},{"section":"Engagement Schedule (நிச்சய தாம்பூல விவரம்)","fields":[{"key":"engagement_date","label":"Engagement Date (நிச்சய தாம்பூல நாள்)","type":"date","required":true},{"key":"engagement_time","label":"Engagement Time (நேரம்)","type":"text","required":true,"placeholder":"e.g. 10:30 AM"}]}]',
   1
 )
 ON DUPLICATE KEY UPDATE

@@ -8,7 +8,9 @@ import {
 } from '../../services/expenseService';
 import { showToast } from '../../components/Toast/toastBus';
 import { exportTableToPdf } from '../../utils/pdfExport';
+import { exportTableToExcel } from '../../utils/excelExport';
 import ExportPdfButton from '../../components/ExportPdfButton/ExportPdfButton';
+import ExportExcelButton from '../../components/ExportExcelButton/ExportExcelButton';
 import './ExpenseBook.css';
 
 const fmt = (val) =>
@@ -212,6 +214,40 @@ function ExpenseBook() {
     filename: 'expense-book',
   });
 
+  const handleExportExcel = () => exportTableToExcel({
+    title: 'Expense Book',
+    subtitle: activeFilterParts.length ? activeFilterParts.join(' · ') : 'All records',
+    summary: [
+      { label: 'Expenses', value: displayed.length },
+      { label: 'Total', value: displayedTotal },
+    ],
+    columns: [
+      { header: 'Ref', key: 'ref' },
+      { header: 'Date & Time', key: 'date' },
+      { header: 'Category', key: 'category' },
+      { header: 'Reason', key: 'reason' },
+      { header: 'Amount', key: 'amount' },
+      { header: 'Recorded By', key: 'recordedBy' },
+    ],
+    rows: displayed.map((e) => ({
+      ref: e.expense_ref || '—',
+      date: fmtDateTime(e.created_at),
+      category: e.category_name,
+      reason: e.reason,
+      amount: e.amount,
+      recordedBy: e.created_by_name,
+    })),
+    totalRow: {
+      ref: 'Total',
+      date: '',
+      category: `${displayed.length} expenses`,
+      reason: '',
+      amount: displayedTotal,
+      recordedBy: '',
+    },
+    filename: 'expense-book',
+  });
+
   return (
     <div className="admin-content eb-page">
       <div className="admin-page-header">
@@ -271,6 +307,7 @@ function ExpenseBook() {
           <button className="eb-filter-clear" onClick={clearFilters}>Clear</button>
         )}
         <ExportPdfButton onExport={handleExport} disabled={displayed.length === 0} />
+        <ExportExcelButton onExport={handleExportExcel} disabled={displayed.length === 0} />
       </div>
 
       {loading ? (

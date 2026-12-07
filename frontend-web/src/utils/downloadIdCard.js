@@ -117,11 +117,12 @@ export async function downloadMemberIdCard(member) {
   pdf.setFillColor(214, 35, 35);
   pdf.rect(0, HALF_H, PAGE_W, PAGE_H - HALF_H, 'F');
 
-  // White rounded QR code box on right (enlarged for crisp scanning)
-  const qrBoxSize = 42;
-  const qrPad = 2;
-  const qrBoxX = PAGE_W - 8 - qrBoxSize;
-  const qrBoxY = HALF_H + ((PAGE_H - HALF_H) - qrBoxSize) / 2;
+  // White rounded QR code box on right with equal 1 mm top, right, and bottom margins
+  const qrBoxMargin = 1;
+  const qrBoxSize = (PAGE_H - HALF_H) - qrBoxMargin * 2;
+  const qrPad = 1;
+  const qrBoxX = PAGE_W - qrBoxMargin - qrBoxSize;
+  const qrBoxY = HALF_H + qrBoxMargin;
   pdf.setFillColor(255, 255, 255);
   pdf.roundedRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 2, 2, 'F');
   pdf.addImage(
@@ -151,17 +152,14 @@ export async function downloadMemberIdCard(member) {
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(fontSize);
 
-  pdf.setFont('helvetica', 'normal');
-  pdf.text('Member Name : ', textX, line1Y);
-  const labelNameW = pdf.getTextWidth('Member Name : ');
   pdf.setFont('helvetica', 'bold');
-  pdf.text(memberName, textX + labelNameW, line1Y, { maxWidth: maxTextW - labelNameW });
-
-  pdf.setFont('helvetica', 'normal');
-  pdf.text('Member ID : ', textX, line2Y);
+  pdf.text('Member ID : ', textX, line1Y);
   const labelIdW = pdf.getTextWidth('Member ID : ');
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(memberId, textX + labelIdW, line2Y, { maxWidth: maxTextW - labelIdW });
+  pdf.text(memberId, textX + labelIdW, line1Y, { maxWidth: maxTextW - labelIdW });
+
+  pdf.text('Member Name : ', textX, line2Y);
+  const labelNameW = pdf.getTextWidth('Member Name : ');
+  pdf.text(memberName, textX + labelNameW, line2Y, { maxWidth: maxTextW - labelNameW });
 
   // ── Page 2: Back (Existing ID_Back.png) ────────────────────────────────────
   pdf.addPage([PAGE_W, PAGE_H], PAGE_W >= PAGE_H ? 'landscape' : 'portrait');

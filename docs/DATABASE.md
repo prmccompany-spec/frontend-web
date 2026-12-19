@@ -872,3 +872,29 @@ CREATE TABLE IF NOT EXISTS payment_items (
   CONSTRAINT fk_payment_items_payment FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE,
   CONSTRAINT fk_payment_items_category FOREIGN KEY (category_id) REFERENCES payment_categories(id)
 );
+
+-- ============================================================
+-- AUDIT_LOGS TABLE (ADMIN CRUD & ACTIVITY TRACKER)
+-- ============================================================
+-- Tracks authenticated mutations (POST, PUT, PATCH, DELETE) for
+-- the Admin Activity Tracker without logging high-volume GET reads.
+-- Optional on TiDB Cloud v6.5+: add /*T![ttl] TTL = `created_at` + INTERVAL 180 DAY */
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  actor_id INT NULL,
+  actor_type ENUM('member', 'staff', 'unknown') NOT NULL DEFAULT 'unknown',
+  actor_name VARCHAR(150) NULL,
+  action VARCHAR(20) NOT NULL,
+  module VARCHAR(60) NOT NULL,
+  entity_id VARCHAR(64) NULL,
+  method VARCHAR(10) NOT NULL,
+  path VARCHAR(255) NOT NULL,
+  status_code INT NOT NULL,
+  summary VARCHAR(255) NULL,
+  payload_json JSON NULL,
+  ip_address VARCHAR(45) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_audit_created (created_at),
+  INDEX idx_audit_actor (actor_type, actor_id, created_at),
+  INDEX idx_audit_module (module, action, created_at)
+);

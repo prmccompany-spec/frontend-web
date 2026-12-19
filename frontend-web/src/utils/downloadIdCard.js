@@ -117,12 +117,13 @@ export async function downloadMemberIdCard(member) {
   pdf.setFillColor(214, 35, 35);
   pdf.rect(0, HALF_H, PAGE_W, PAGE_H - HALF_H, 'F');
 
-  // White rounded QR code box on right with equal 1 mm top, right, and bottom margins
-  const qrBoxMargin = 1;
-  const qrBoxSize = (PAGE_H - HALF_H) - qrBoxMargin * 2;
+  // White rounded QR code box on right with 3.5 mm bottom & right margins (1 mm top)
+  const qrBoxTopMargin = 1;
+  const qrBoxEdgeMargin = 3.5;
+  const qrBoxSize = (PAGE_H - HALF_H) - qrBoxTopMargin - qrBoxEdgeMargin;
   const qrPad = 1;
-  const qrBoxX = PAGE_W - qrBoxMargin - qrBoxSize;
-  const qrBoxY = HALF_H + qrBoxMargin;
+  const qrBoxX = PAGE_W - qrBoxEdgeMargin - qrBoxSize;
+  const qrBoxY = HALF_H + qrBoxTopMargin;
   pdf.setFillColor(255, 255, 255);
   pdf.roundedRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 2, 2, 'F');
   pdf.addImage(

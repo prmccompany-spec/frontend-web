@@ -6,7 +6,10 @@ import {
   deactivateCategory,
   createPayment,
   insertPaymentTx,
+  insertPaymentItemsTx,
   updatePayment,
+  updatePaymentTx,
+  replacePaymentItemsTx,
   getPaymentById,
   getAllPayments,
   getPaymentSummary,
@@ -15,7 +18,7 @@ import { getMemberById } from '../models/memberModel.js';
 import { getStaffUserById } from '../models/staffUserModel.js';
 import { getPendingPaymentById, markPendingPaymentPaidTx } from '../models/pendingPaymentModel.js';
 import { query, withTransaction } from '../config/database.js';
-import { ANNUAL_CATEGORY_ID, getFiscalCycle } from '../utils/fiscalCycle.js';
+import { ANNUAL_CATEGORY_ID, getFiscalCycle, isFineCategory } from '../utils/fiscalCycle.js';
 
 export const fetchAllCategories = async () => {
   return await getAllCategories();
@@ -31,10 +34,24 @@ export const addCategory = async (data) => {
 };
 
 export const recordPayment = async (data) => {
-  const { member_id, category_id, amount, payment_date, collected_by, collected_by_type = 'member', payment_type = 'cash', notes } = data;
+  const {
+    member_id,
+    items,
+    category_id,
+    amount,
+    payment_date,
+    collected_by,
+    collected_by_type = 'member',
+    payment_type = 'cash',
+    notes,
+  } = data;
 
-  if (!member_id || !category_id || !amount || !payment_date || !collected_by) {
-    const err = new Error('member_id, category_id, amount, payment_date and collected_by are required');
+  const rawItems = Array.isArray(items) && items.length > 0
+    ? items
+    : [{ category_id, amount }];
+
+  if (!member_id || !payment_date || !collected_by) {
+    const err = new Error('member_id, payment_date and collected_by are required');
     err.statusCode = 400;
     throw err;
   }
@@ -50,16 +67,36 @@ export const recordPayment = async (data) => {
     throw err;
   }
 
-  if (Number(amount) <= 0) {
-    const err = new Error('Amount must be greater than zero');
+  const normalizedItems = rawItems.map((it) => ({
+    category_id: Number(it.category_id),
+    amount: Number(it.amount),
+  }));
+
+  for (const it of normalizedItems) {
+    if (!it.category_id || Number.isNaN(it.category_id)) {
+      const err = new Error('Each payment row requires a valid category_id');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!it.amount || Number.isNaN(it.amount) || it.amount <= 0) {
+      const err = new Error('Each payment row amount must be greater than zero');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const annualCount = normalizedItems.filter((it) => it.category_id === ANNUAL_CATEGORY_ID).length;
+  if (annualCount > 1) {
+    const err = new Error('Annual Membership Fee can only be included once per payment.');
     err.statusCode = 400;
     throw err;
   }
 
-  const [member, category, collector] = await Promise.all([
+  const uniqueCatIds = [...new Set(normalizedItems.map((it) => it.category_id))];
+  const [member, collector, ...cats] = await Promise.all([
     getMemberById(member_id),
-    getCategoryById(category_id),
     collected_by_type === 'staff' ? getStaffUserById(collected_by) : getMemberById(collected_by),
+    ...uniqueCatIds.map((cid) => getCategoryById(cid)),
   ]);
 
   if (!member) {
@@ -67,8 +104,8 @@ export const recordPayment = async (data) => {
     err.statusCode = 404;
     throw err;
   }
-  if (!category) {
-    const err = new Error('Payment category not found');
+  if (cats.some((c) => !c)) {
+    const err = new Error('One or more payment categories were not found');
     err.statusCode = 404;
     throw err;
   }
@@ -78,19 +115,21 @@ export const recordPayment = async (data) => {
     throw err;
   }
 
-  if (Number(category_id) === ANNUAL_CATEGORY_ID) {
+  if (annualCount === 1) {
     const cycle = getFiscalCycle(payment_date);
     const dup = await query(
       `SELECT p.id
        FROM payments p
+       LEFT JOIN payment_items pi ON pi.payment_id = p.id
        LEFT JOIN pending_payments pp ON pp.id = p.pending_payment_id
-       WHERE p.member_id = ? AND p.category_id = ?
+       WHERE p.member_id = ?
+         AND (pi.category_id = ? OR (pi.id IS NULL AND p.category_id = ?))
          AND (
            (p.pending_payment_id IS NULL AND p.payment_date BETWEEN ? AND ?)
            OR (p.pending_payment_id IS NOT NULL AND pp.due_date BETWEEN ? AND ?)
          )
        LIMIT 1`,
-      [member_id, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
+      [member_id, ANNUAL_CATEGORY_ID, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
     );
     if (dup.length > 0) {
       const err = new Error(`Member has already paid Annual Membership Fee for the ${cycle.label} cycle.`);
@@ -114,7 +153,28 @@ export const recordPayment = async (data) => {
     }
   }
 
-  return await createPayment({ member_id, category_id, amount, payment_date, collected_by, collected_by_type, payment_type, notes });
+  const total = Math.round(normalizedItems.reduce((sum, it) => sum + Number(it.amount), 0) * 100) / 100;
+  const created = await withTransaction(async (connection) => {
+    const payment = await insertPaymentTx(connection, {
+      member_id,
+      category_id: normalizedItems[0].category_id,
+      amount: total,
+      payment_date,
+      collected_by,
+      collected_by_type,
+      payment_type,
+      notes: notes || null,
+    });
+    await insertPaymentItemsTx(connection, payment.id, normalizedItems);
+    return payment;
+  });
+
+  return {
+    id: created.id,
+    payment_ref: created.payment_ref,
+    total,
+    items: normalizedItems,
+  };
 };
 
 export const fetchPayments = async (filters) => {
@@ -131,7 +191,7 @@ export const fetchPaymentById = async (id) => {
   return payment;
 };
 
-export const modifyPayment = async (id, { category_id, amount, payment_date, payment_type, notes }) => {
+export const modifyPayment = async (id, { items, category_id, amount, payment_date, payment_type, notes }) => {
   const existing = await getPaymentById(id);
   if (!existing) {
     const err = new Error('Payment not found');
@@ -145,8 +205,12 @@ export const modifyPayment = async (id, { category_id, amount, payment_date, pay
     throw err;
   }
 
-  if (!category_id || amount === undefined || amount === null || amount === '' || !payment_date) {
-    const err = new Error('category_id, amount and payment_date are required');
+  const rawItems = Array.isArray(items) && items.length > 0
+    ? items
+    : [{ category_id, amount }];
+
+  if (!payment_date) {
+    const err = new Error('payment_date is required');
     err.statusCode = 400;
     throw err;
   }
@@ -156,33 +220,54 @@ export const modifyPayment = async (id, { category_id, amount, payment_date, pay
     throw err;
   }
 
-  const numericAmount = Number(amount);
-  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    const err = new Error('Amount must be greater than zero');
+  const normalizedItems = rawItems.map((it) => ({
+    category_id: Number(it.category_id),
+    amount: Number(it.amount),
+  }));
+
+  for (const it of normalizedItems) {
+    if (!it.category_id || Number.isNaN(it.category_id)) {
+      const err = new Error('Each payment row requires a valid category_id');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!Number.isFinite(it.amount) || it.amount <= 0) {
+      const err = new Error('Each payment row amount must be greater than zero');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const annualCount = normalizedItems.filter((it) => it.category_id === ANNUAL_CATEGORY_ID).length;
+  if (annualCount > 1) {
+    const err = new Error('Annual Membership Fee can only be included once per payment.');
     err.statusCode = 400;
     throw err;
   }
 
-  const category = await getCategoryById(category_id);
-  if (!category) {
-    const err = new Error('Payment category not found');
+  const uniqueCatIds = [...new Set(normalizedItems.map((it) => it.category_id))];
+  const cats = await Promise.all(uniqueCatIds.map((cid) => getCategoryById(cid)));
+  if (cats.some((c) => !c)) {
+    const err = new Error('One or more payment categories were not found');
     err.statusCode = 404;
     throw err;
   }
 
-  if (Number(category_id) === ANNUAL_CATEGORY_ID) {
+  if (annualCount === 1) {
     const cycle = getFiscalCycle(payment_date);
     const dup = await query(
       `SELECT p.id
        FROM payments p
+       LEFT JOIN payment_items pi ON pi.payment_id = p.id
        LEFT JOIN pending_payments pp ON pp.id = p.pending_payment_id
-       WHERE p.member_id = ? AND p.category_id = ? AND p.id <> ?
+       WHERE p.member_id = ? AND p.id <> ?
+         AND (pi.category_id = ? OR (pi.id IS NULL AND p.category_id = ?))
          AND (
            (p.pending_payment_id IS NULL AND p.payment_date BETWEEN ? AND ?)
            OR (p.pending_payment_id IS NOT NULL AND pp.due_date BETWEEN ? AND ?)
          )
        LIMIT 1`,
-      [existing.member_id, ANNUAL_CATEGORY_ID, id, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
+      [existing.member_id, id, ANNUAL_CATEGORY_ID, ANNUAL_CATEGORY_ID, cycle.startDate, cycle.endDate, cycle.startDate, cycle.endDate]
     );
     if (dup.length > 0) {
       const err = new Error(`Member already has an Annual Membership Fee payment for the ${cycle.label} cycle.`);
@@ -206,12 +291,17 @@ export const modifyPayment = async (id, { category_id, amount, payment_date, pay
     }
   }
 
-  return await updatePayment(id, {
-    category_id,
-    amount: numericAmount,
-    payment_date,
-    payment_type,
-    notes: notes?.trim() || null,
+  const total = Math.round(normalizedItems.reduce((sum, it) => sum + Number(it.amount), 0) * 100) / 100;
+  return await withTransaction(async (connection) => {
+    await updatePaymentTx(connection, id, {
+      category_id: normalizedItems[0].category_id,
+      amount: total,
+      payment_date,
+      payment_type,
+      notes: notes?.trim() || null,
+    });
+    await replacePaymentItemsTx(connection, id, normalizedItems);
+    return { id, amount: total, items: normalizedItems };
   });
 };
 
@@ -232,6 +322,11 @@ export const modifyCategory = async (id, data) => {
     err.statusCode = 404;
     throw err;
   }
+  if (isFineCategory(existing)) {
+    const err = new Error('Overdue is system-locked and cannot be edited.');
+    err.statusCode = 403;
+    throw err;
+  }
   return await updateCategory(id, data);
 };
 
@@ -245,6 +340,11 @@ export const removeCategory = async (id) => {
   if (!existing) {
     const err = new Error('Category not found');
     err.statusCode = 404;
+    throw err;
+  }
+  if (isFineCategory(existing)) {
+    const err = new Error('Overdue is system-locked and cannot be deleted.');
+    err.statusCode = 403;
     throw err;
   }
   return await deactivateCategory(id);
@@ -333,6 +433,9 @@ export const collectDues = async ({ member_id, pending_payment_ids, collected_by
         notes,
         pending_payment_id: due.id,
       });
+      await insertPaymentItemsTx(connection, payment.id, [
+        { category_id: due.category_id, amount: due.amount },
+      ]);
       await markPendingPaymentPaidTx(connection, due.id);
       created.push({ id: payment.id, payment_ref: payment.payment_ref, amount: due.amount });
     }

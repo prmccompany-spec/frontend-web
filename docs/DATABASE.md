@@ -830,3 +830,45 @@ ALTER TABLE pending_payments
 -- Allows day_rate to be optional when creating/editing rental products.
 ALTER TABLE rental_products
   MODIFY COLUMN day_rate DECIMAL(10,2) NULL;
+
+-- ============================================================
+-- RENTAL QUANTITY DECIMAL SUPPORT (2 DECIMAL PLACES)
+-- ============================================================
+-- Allows decimal quantities (e.g. 1.25) for rental product inventory
+-- counts and recorded rental quantities/line items.
+ALTER TABLE rental_products
+  MODIFY COLUMN total_quantity DECIMAL(10,2) NOT NULL DEFAULT 1.00;
+ALTER TABLE rentals
+  MODIFY COLUMN quantity DECIMAL(10,2) NOT NULL DEFAULT 1.00;
+ALTER TABLE rental_items
+  MODIFY COLUMN quantity DECIMAL(10,2) NOT NULL DEFAULT 1.00;
+
+-- ============================================================
+-- OVERDUE CATEGORY
+-- ============================================================
+-- Adds the Overdue category used for assigning overdue charges
+-- to members who have not paid the Annual Membership Fee for a
+-- selected financial year (Apr 1 – Mar 31, due date locked to Mar 31).
+INSERT INTO payment_categories (id, name, description, default_amount, is_active)
+VALUES (6, 'Overdue', 'Late / overdue fine for unpaid Annual Membership Fee', NULL, 1)
+ON DUPLICATE KEY UPDATE
+  name = VALUES(name),
+  description = VALUES(description),
+  is_active = 1;
+
+-- ============================================================
+-- PAYMENT_ITEMS TABLE (MULTI-CATEGORY PAYMENTS)
+-- ============================================================
+-- Links multiple category + amount line items to a single payment
+-- record and unique payment_ref (PAY-YYYYMMDD-XXXX).
+CREATE TABLE IF NOT EXISTS payment_items (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  payment_id INT NOT NULL,
+  category_id INT NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_payment_items_payment (payment_id),
+  INDEX idx_payment_items_category (category_id),
+  CONSTRAINT fk_payment_items_payment FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE,
+  CONSTRAINT fk_payment_items_category FOREIGN KEY (category_id) REFERENCES payment_categories(id)
+);

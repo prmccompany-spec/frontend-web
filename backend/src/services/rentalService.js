@@ -24,14 +24,16 @@ const MS_PER_UNIT = {
   year: 1000 * 60 * 60 * 24 * 365,
 };
 
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
 // The day rate is always the floor — a month/year rental returned early (or
 // any rental billed under a whole day) never charges below one day's rate.
 const computeAmount = (rateType, rateAmount, dayRate, startDate, endDate, quantity = 1) => {
   const ms = new Date(endDate) - new Date(startDate);
   const units = Math.max(Math.ceil(ms / MS_PER_UNIT[rateType]), 1);
-  const qty = Math.max(1, Number(quantity) || 1);
+  const qty = Math.max(0.01, round2(Number(quantity) || 1));
   const computed = units * Number(rateAmount) * qty;
-  return Math.max(computed, Number(dayRate) * qty);
+  return round2(Math.max(computed, Number(dayRate) * qty));
 };
 
 export const bookRental = async (data) => {
@@ -82,7 +84,11 @@ export const bookRental = async (data) => {
   const processedItems = [];
   for (const item of rawItems) {
     if (!item.product_id) fail('Product is required for each rental item', 400);
-    const itemQty = Math.max(1, parseInt(item.quantity, 10) || 1);
+    const parsedQty = Number(item.quantity);
+    if (Number.isNaN(parsedQty) || parsedQty <= 0) {
+      fail('Quantity must be greater than 0', 400);
+    }
+    const itemQty = round2(parsedQty);
     const itemRateType = item.rate_type || 'day';
 
     if (!RATE_TYPES.includes(itemRateType)) {
@@ -92,7 +98,7 @@ export const bookRental = async (data) => {
     const product = await getRentalProductById(item.product_id);
     if (!product) fail(`Rental product ID ${item.product_id} not found`, 404);
 
-    const available = Number(product.available_quantity !== undefined ? product.available_quantity : product.total_quantity || 1);
+    const available = round2(Number(product.available_quantity !== undefined ? product.available_quantity : product.total_quantity || 1));
     if (itemQty > available) {
       fail(`Cannot rent ${itemQty} of "${product.name}". Only ${available} available.`, 400);
     }
@@ -116,7 +122,7 @@ export const bookRental = async (data) => {
     });
   }
 
-  const totalAmount = processedItems.reduce((sum, item) => sum + item.amount, 0);
+  const totalAmount = round2(processedItems.reduce((sum, item) => sum + item.amount, 0));
 
   const advanceNum = advance_amount ? Number(advance_amount) : 0;
   if (Number.isNaN(advanceNum) || advanceNum < 0) fail('advance_amount cannot be negative', 400);

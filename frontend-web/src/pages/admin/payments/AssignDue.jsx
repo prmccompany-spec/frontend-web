@@ -61,18 +61,30 @@ function AssignDue() {
     members.filter((m) => matchesIdOrText(m.member_id, [m.name], memberSearch))
   );
 
+  const isFineCat = (cat) =>
+    Boolean(cat && String(cat.name || '').trim().toLowerCase() === 'overdue');
+
+  const selectedCategory = categories.find((c) => String(c.id) === String(form.category_id));
   const isAnnualCategory = Number(form.category_id) === 1;
+  const isFineCategory = isFineCat(selectedCategory);
+  const isCycleLockedCategory = isAnnualCategory || isFineCategory;
 
   const handleCategoryChange = (e) => {
     const cat = categories.find((c) => String(c.id) === e.target.value);
     const isAnnual = Number(e.target.value) === 1;
-    const cycle = isAnnual ? getAnnualCycleDefaults() : null;
+    const isFine = isFineCat(cat);
+    const isLocked = isAnnual || isFine;
+    const cycle = isLocked ? getAnnualCycleDefaults() : null;
     setForm((f) => ({
       ...f,
       category_id: e.target.value,
       due_year: cycle ? cycle.due_year : f.due_year,
-      title: isAnnual ? cycle.title : (f.title || cat?.name || ''),
-      due_date: isAnnual ? cycle.due_date : '',
+      title: isAnnual
+        ? cycle.title
+        : isFine
+          ? `Overdue ${cycle.due_year}`
+          : (f.title || cat?.name || ''),
+      due_date: isLocked ? cycle.due_date : '',
       amount: cat?.default_amount ? String(cat.default_amount) : f.amount,
     }));
   };
@@ -83,7 +95,7 @@ function AssignDue() {
     setForm((f) => ({
       ...f,
       due_year: yr,
-      title: `Annual Fee ${yr}`,
+      title: isFineCategory ? `Overdue ${yr}` : `Annual Fee ${yr}`,
       due_date: Number.isFinite(yrNum) ? `${yrNum + 1}-03-31` : '',
     }));
   };
@@ -166,8 +178,16 @@ function AssignDue() {
         { label: 'Selected Members', value: `${preview.selectedCount}` },
         ...(preview.cycleLabel
           ? [
-              { label: `Already Paid (${preview.cycleLabel})`, value: `${preview.skippedPaid}` },
-              { label: 'Already Have Due', value: `${preview.skippedExistingDue}` },
+              {
+                label: isFineCategory
+                  ? `Paid Annual Fee (${preview.cycleLabel})`
+                  : `Already Paid (${preview.cycleLabel})`,
+                value: `${preview.skippedPaid}`,
+              },
+              {
+                label: isFineCategory ? 'Already Have Overdue' : 'Already Have Due',
+                value: `${preview.skippedExistingDue}`,
+              },
             ]
           : []),
         { label: 'New Assignments', value: `${preview.eligibleCount} member${preview.eligibleCount !== 1 ? 's' : ''}` },
@@ -274,7 +294,7 @@ function AssignDue() {
               </div>
             </div>
 
-            {isAnnualCategory && (
+            {isCycleLockedCategory && (
               <div className="ad-field ad-field--half">
                 <label className="ad-label">Fiscal Year *</label>
                 <select className="ad-input" value={form.due_year} onChange={handleYearChange}>
@@ -290,11 +310,11 @@ function AssignDue() {
             <div className="ad-field">
               <label className="ad-label">Due Title *</label>
               <input
-                className={`ad-input ${isAnnualCategory ? 'ad-input--locked' : ''}`}
+                className={`ad-input ${isCycleLockedCategory ? 'ad-input--locked' : ''}`}
                 placeholder="e.g. Annual Fee 2026"
                 value={form.title}
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                disabled={isAnnualCategory}
+                disabled={isCycleLockedCategory}
               />
             </div>
 
@@ -302,11 +322,11 @@ function AssignDue() {
               <label className="ad-label">Due Date</label>
               <input
                 type="date"
-                className={`ad-input ${isAnnualCategory ? 'ad-input--locked' : ''}`}
-                min={isAnnualCategory ? undefined : today()}
+                className={`ad-input ${isCycleLockedCategory ? 'ad-input--locked' : ''}`}
+                min={isCycleLockedCategory ? undefined : today()}
                 value={form.due_date}
                 onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
-                disabled={isAnnualCategory}
+                disabled={isCycleLockedCategory}
               />
             </div>
 

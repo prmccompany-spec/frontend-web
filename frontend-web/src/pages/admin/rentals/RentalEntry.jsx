@@ -96,7 +96,8 @@ function RentalEntry() {
 
       const ms = end - start;
       const units = Math.max(Math.ceil(ms / MS_PER_UNIT[rateType]), 1);
-      const qty = Math.max(1, Number(quantity) || 1);
+      const qty = Math.round(Number(quantity) * 100) / 100;
+      if (!qty || qty <= 0) return '';
       const dayFloor = product.day_rate ? Number(product.day_rate) * qty : 0;
       const computed = Math.max(units * Number(rate) * qty, dayFloor);
       return computed.toFixed(2);
@@ -167,8 +168,8 @@ function RentalEntry() {
     if (!item) return;
     const prod = products.find((p) => String(p.id) === String(item.product_id));
     const max = prod ? (prod.available_quantity !== undefined ? Number(prod.available_quantity) : Number(prod.total_quantity || 1)) : 999;
-    const current = Number(item.quantity) || 1;
-    const next = Math.max(1, Math.min(max, current + delta));
+    const current = Number(item.quantity) || 0;
+    const next = Math.round(Math.max(0.01, Math.min(max, current + delta)) * 100) / 100;
     updateItem(id, 'quantity', next);
   };
 
@@ -225,9 +226,9 @@ function RentalEntry() {
       const prod = products.find((p) => String(p.id) === String(item.product_id));
       if (!prod) return setError(`Invalid product for item #${i + 1}.`);
 
-      const avail = Number(prod.available_quantity !== undefined ? prod.available_quantity : prod.total_quantity || 1);
-      const qty = Number(item.quantity);
-      if (!qty || qty < 1) return setError(`Enter a valid quantity for "${prod.name}".`);
+      const avail = Math.round(Number(prod.available_quantity !== undefined ? prod.available_quantity : prod.total_quantity || 1) * 100) / 100;
+      const qty = Math.round(Number(item.quantity) * 100) / 100;
+      if (!qty || qty < 0.01) return setError(`Enter a valid quantity for "${prod.name}".`);
       if (qty > avail) {
         return setError(`Cannot rent ${qty} units of "${prod.name}". Only ${avail} available in inventory.`);
       }
@@ -245,7 +246,7 @@ function RentalEntry() {
       return {
         product_id: Number(i.product_id),
         product_name: prod?.name || 'Product',
-        quantity: Number(i.quantity) || 1,
+        quantity: Math.round((Number(i.quantity) || 1) * 100) / 100,
         rate_type: i.rate_type || 'day',
         rate_amount: prod ? Number(prod[`${i.rate_type}_rate`] || 0) : 0,
         amount: Number(i.amount) || 0,
@@ -606,14 +607,15 @@ function RentalEntry() {
                           <button
                             type="button"
                             className="re-step-btn"
-                            disabled={!item.product_id || Number(item.quantity) <= 1}
+                            disabled={!item.product_id || Number(item.quantity) <= 0.01}
                             onClick={() => adjustQty(item.id, -1)}
                           >
                             –
                           </button>
                           <input
                             type="number"
-                            min="1"
+                            min="0.01"
+                            step="0.01"
                             max={avail !== null ? avail : undefined}
                             className={`re-stepper-input ${isOverStock ? 're-input-danger' : ''}`}
                             value={item.quantity}

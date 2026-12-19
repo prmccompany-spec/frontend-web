@@ -109,6 +109,9 @@ function ReceiptSlip({ payment, rental }) {
     return stripped;
   })();
 
+  const paymentItems = !isRental && Array.isArray(data.payment_items) ? data.payment_items : [];
+  const isMultiPayment = paymentItems.length > 1;
+
   // Amounts & Payment modes
   const totalAmount = Number(data.amount) || 0;
   const advanceAmount = Number(data.advance_amount) || 0;
@@ -117,7 +120,7 @@ function ReceiptSlip({ payment, rental }) {
   const refundAmount = Math.abs(diff);
   const balanceDue = Math.max(0, diff);
 
-  let amountDisplay = formatAmount(data.amount);
+  let amountDisplay = formatAmount(totalAmount);
   let amountLabel = 'பெற்ற தொகை / Amount Received';
   let amountSub = null;
   let paymentModeDisplay = getPaymentModeLabel(data.payment_type);
@@ -225,7 +228,11 @@ function ReceiptSlip({ payment, rental }) {
             <div className="prmcf-receipt__detail-row">
               <span className="prmcf-receipt__label">Payment for</span>
               <span>:</span>
-              <span className="prmcf-receipt__value">{data.category_name || 'Payment'}</span>
+              <span className="prmcf-receipt__value">
+                {isMultiPayment
+                  ? `${paymentItems.length} Categories`
+                  : (data.category_name || 'Payment')}
+              </span>
             </div>
             <div className="prmcf-receipt__detail-row">
               <span className="prmcf-receipt__label">Description</span>
@@ -243,6 +250,40 @@ function ReceiptSlip({ payment, rental }) {
           </div>
         )}
       </section>
+
+      {/* Itemized Payment Categories when multiple categories share a receipt */}
+      {isMultiPayment && (
+        <section className="prmcf-receipt__table-section">
+          <table className="prmcf-receipt__items-table">
+            <thead>
+              <tr>
+                <th className="prmcf-th-num">#</th>
+                <th className="prmcf-th-name">விவரம் / Payment Category</th>
+                <th className="prmcf-th-total">தொகை / Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paymentItems.map((item, idx) => (
+                <tr key={item.id || idx}>
+                  <td className="prmcf-td-num">{idx + 1}</td>
+                  <td className="prmcf-td-name">
+                    <span className="prmcf-item-title">{item.category_name || 'Payment'}</span>
+                  </td>
+                  <td className="prmcf-td-total">{formatAmount(item.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="prmcf-tfoot-row prmcf-tfoot-row--subtotal">
+                <td colSpan={2} className="prmcf-tfoot-label">
+                  பெற்ற மொத்த தொகை / Total Amount Received
+                </td>
+                <td className="prmcf-tfoot-val">{formatAmount(totalAmount)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+      )}
 
       {/* Itemized Rented Products, Quantities and Aligned Totals */}
       {isRental && (

@@ -427,8 +427,8 @@ function PaymentGatewayTab() {
                   <td className="st-td-meta">{c.description || '—'}</td>
                   <td className="st-td-amount">{fmt(c.default_amount)}</td>
                   <td className="st-td-actions">
-                    {Number(c.id) === 1 ? (
-                      <span className="st-lock-badge" title="Core annual cycle category is system-locked">
+                    {Number(c.id) === 1 || String(c.name || '').trim().toLowerCase() === 'overdue' ? (
+                      <span className="st-lock-badge" title="Core cycle workflow category is system-locked">
                         System Locked
                       </span>
                     ) : (

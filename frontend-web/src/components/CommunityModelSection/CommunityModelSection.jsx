@@ -65,7 +65,7 @@ const MODEL_NODES = [
     title: 'Offline Services & Community Forms',
     subtitle: 'Bilingual Tamil & English service workflows',
     description:
-      'Browse and apply for official Mahasabai offline services such as Marriage Engagement Consent Forms with print-ready Tamil documentation.',
+      'Browse and apply for official PRMCF offline services such as Marriage Engagement Consent Forms with print-ready Tamil documentation.',
     highlights: [
       'Interactive Tamil & English form templates',
       'Live request status tracker with reference IDs',
@@ -88,7 +88,7 @@ const MODEL_NODES = [
     title: 'Festivals, Sports & Gatherings',
     subtitle: 'Celebrating unity and community spirit',
     description:
-      'Stay updated on Mahasabai gatherings, volleyball tournaments, annual general meetings, and live event announcements.',
+      'Stay updated on PRMCF gatherings, volleyball tournaments, annual general meetings, and live event announcements.',
     highlights: [
       'Upcoming & live event spotlight banners',
       'QR-based member attendance check-in',
@@ -247,7 +247,7 @@ export default function CommunityModelSection() {
             <span className="cms-eyebrow">Interactive Ecosystem Model</span>
             <h2 className="cms-heading">How PRMCF Connects Our Community</h2>
             <p className="cms-lead">
-              Tap or hover any pillar in the interactive model below to see how our Mahasabai brings together members, services, events, and transparent governance.
+              Tap or hover any pillar in the interactive model below to see how PRMCF brings together members, services, events, and transparent governance.
             </p>
           </div>
 
@@ -319,7 +319,6 @@ export default function CommunityModelSection() {
                 {/* Center Hub */}
                 <div className="cms-hub" style={{ borderColor: activeNode.color }}>
                   <span className="cms-hub-tag">PRMCF</span>
-                  <span className="cms-hub-sub">Mahasabai</span>
                 </div>
 
                 {/* Interactive Satellite Nodes */}

@@ -12,6 +12,7 @@ import { exportTableToExcel } from '../../utils/excelExport';
 import ExportPdfButton from '../../components/ExportPdfButton/ExportPdfButton';
 import ExportExcelButton from '../../components/ExportExcelButton/ExportExcelButton';
 import RentalProductsBadge from '../../components/RentalProductsBadge/RentalProductsBadge';
+import PaymentCategoriesBadge from '../../components/PaymentCategoriesBadge/PaymentCategoriesBadge';
 import './Reports.css';
 
 const fmt = (val) =>
@@ -113,6 +114,7 @@ function Reports() {
       date: p.payment_date,
       type: p.pending_payment_id ? 'Due Collection' : 'Payment',
       label: p.category_name,
+      payment_items: p.payment_items,
       ref: p.payment_ref,
       party: p.member_name,
       partyCode: p.member_code,
@@ -177,6 +179,7 @@ function Reports() {
         ref: e.ref,
         label: `${e.type} — ${e.label}`,
         items: e.items,
+        payment_items: e.payment_items,
         party: e.party,
         amount: e.amount,
       })),
@@ -245,7 +248,11 @@ function Reports() {
     const q = incomeFilters.search.trim().toLowerCase();
     return incomeEntries.filter((e) => {
       if (incomeFilters.type && e.type !== incomeFilters.type) return false;
-      if (incomeFilters.label && e.label !== incomeFilters.label) return false;
+      if (
+        incomeFilters.label &&
+        e.label !== incomeFilters.label &&
+        !(Array.isArray(e.payment_items) && e.payment_items.some((it) => it.category_name === incomeFilters.label))
+      ) return false;
       if (incomeFilters.mode && e.mode !== incomeFilters.mode) return false;
       if (!inRange(e.date, incomeFilters.date_from, incomeFilters.date_to)) return false;
       if (q) {
@@ -730,6 +737,8 @@ function Reports() {
                           <div>
                             {e.items && e.items.length > 0 ? (
                               <RentalProductsBadge items={e.items} fallback={e.label} />
+                            ) : e.payment_items && e.payment_items.length > 1 ? (
+                              <PaymentCategoriesBadge items={e.payment_items} fallback={e.label} />
                             ) : (
                               e.label
                             )}
@@ -893,6 +902,11 @@ function Reports() {
                             <span className="rp-tally-item">
                               <span className="rp-tally-type">{t.type} — </span>
                               <RentalProductsBadge items={t.items} fallback={t.label} />
+                            </span>
+                          ) : t.payment_items && t.payment_items.length > 1 ? (
+                            <span className="rp-tally-item">
+                              <span className="rp-tally-type">{t.type} — </span>
+                              <PaymentCategoriesBadge items={t.payment_items} fallback={t.label} />
                             </span>
                           ) : (
                             t.label

@@ -81,7 +81,7 @@ export default function RentalProductsBadge({ items, fallback, fallbackQty = 1 }
   // 2. Multi-product rental: First product + interactive popover badge
   const firstItem = items[0];
   const moreCount = items.length - 1;
-  const totalUnits = items.reduce((sum, it) => sum + (Number(it.quantity) || 1), 0);
+  const totalUnits = Math.round(items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) * 100) / 100;
 
   return (
     <div

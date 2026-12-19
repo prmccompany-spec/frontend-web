@@ -652,3 +652,77 @@
 .pe-cycle-clear-btn:hover:not(:disabled) {
   background: #1e3a6e;
 }
+
+/* ── Dynamic Multi-Category Rows ── */
+.pe-items-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pe-add-row-btn {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #142b55;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pe-add-row-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.pe-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pe-item-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.pe-remove-row-btn {
+  width: 34px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pe-remove-row-btn:hover {
+  background: #fee2e2;
+}
+
+.pe-items-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.pe-items-total strong {
+  font-size: 15px;
+  color: #142b55;
+}

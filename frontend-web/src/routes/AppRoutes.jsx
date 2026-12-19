@@ -16,6 +16,7 @@ import MemberList from '../pages/admin/MemberList';
 import Settings from '../pages/admin/Settings';
 import AuthControl from '../pages/admin/AuthControl';
 import LoginTracker from '../pages/admin/LoginTracker';
+import ActivityTracker from '../pages/admin/ActivityTracker';
 import PaymentEntry from '../pages/admin/payments/PaymentEntry';
 import PaymentHistory from '../pages/admin/payments/PaymentHistory';
 import Reports from '../pages/admin/Reports';
@@ -107,6 +108,7 @@ function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         <Route path="auth-control" element={<AuthControl />} />
         <Route path="login-tracker" element={<LoginTracker />} />
+        <Route path="activity-tracker" element={<ActivityTracker />} />
         <Route path="payments/entry" element={<PaymentEntry />} />
         <Route path="payments/history" element={<PaymentHistory />} />
         <Route path="payments/assign-due" element={<AssignDue />} />

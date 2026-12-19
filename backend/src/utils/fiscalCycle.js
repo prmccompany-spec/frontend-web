@@ -1,4 +1,11 @@
 export const ANNUAL_CATEGORY_ID = 1;
+export const OVERDUE_CATEGORY_NAME = 'Overdue';
+
+export function isFineCategory(category) {
+  return Boolean(
+    category && String(category.name || '').trim().toLowerCase() === OVERDUE_CATEGORY_NAME.toLowerCase()
+  );
+}
 
 /**
  * Derive the Apr 1 – Mar 31 annual membership fiscal cycle for a given date.

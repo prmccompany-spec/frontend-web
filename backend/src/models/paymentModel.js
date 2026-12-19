@@ -50,8 +50,8 @@ export const createPayment = async ({ member_id, category_id, amount, payment_da
 };
 
 // Runs on a caller-supplied transaction connection — used by
-// paymentService.collectDues so that inserting the payment row and
-// marking its due 'paid' commit or roll back together.
+// paymentService.collectDues and recordPayment so that inserting payment
+// rows, payment_items, and marking dues 'paid' commit or roll back together.
 export const insertPaymentTx = async (connection, { member_id, category_id, amount, payment_date, collected_by, collected_by_type = 'member', payment_type = 'cash', notes = null, pending_payment_id = null }) => {
   const payment_ref = generatePaymentRef();
   const [result] = await connection.execute(
@@ -62,12 +62,34 @@ export const insertPaymentTx = async (connection, { member_id, category_id, amou
   return { id: result.insertId, payment_ref };
 };
 
+export const insertPaymentItemsTx = async (connection, paymentId, items = []) => {
+  for (const item of items) {
+    await connection.execute(
+      `INSERT INTO payment_items (payment_id, category_id, amount) VALUES (?, ?, ?)`,
+      [paymentId, item.category_id, item.amount]
+    );
+  }
+};
+
 export const updatePayment = async (id, { category_id, amount, payment_date, payment_type, notes }) => {
   return await query(
     `UPDATE payments SET category_id = ?, amount = ?, payment_date = ?, payment_type = ?, notes = ?, updated_at = NOW()
      WHERE id = ?`,
     [category_id, amount, payment_date, payment_type, notes ?? null, id]
   );
+};
+
+export const updatePaymentTx = async (connection, id, { category_id, amount, payment_date, payment_type, notes }) => {
+  return await connection.execute(
+    `UPDATE payments SET category_id = ?, amount = ?, payment_date = ?, payment_type = ?, notes = ?, updated_at = NOW()
+     WHERE id = ?`,
+    [category_id, amount, payment_date, payment_type, notes ?? null, id]
+  );
+};
+
+export const replacePaymentItemsTx = async (connection, paymentId, items = []) => {
+  await connection.execute('DELETE FROM payment_items WHERE payment_id = ?', [paymentId]);
+  await insertPaymentItemsTx(connection, paymentId, items);
 };
 
 export const getPaymentById = async (id) => {
@@ -86,7 +108,21 @@ export const getPaymentById = async (id) => {
      WHERE p.id = ?`,
     [id]
   );
-  return rows[0] || null;
+  const payment = rows[0] || null;
+  if (!payment) return null;
+
+  const itemRows = await query(
+    `SELECT pi.id, pi.category_id, c.name AS category_name, pi.amount
+     FROM payment_items pi
+     JOIN payment_categories c ON pi.category_id = c.id
+     WHERE pi.payment_id = ?
+     ORDER BY pi.id ASC`,
+    [payment.id]
+  );
+  if (itemRows.length > 0) {
+    payment.payment_items = itemRows;
+  }
+  return payment;
 };
 
 export const getAllPayments = async (filters = {}) => {
@@ -98,8 +134,8 @@ export const getAllPayments = async (filters = {}) => {
     values.push(filters.member_id);
   }
   if (filters.category_id) {
-    conditions.push('p.category_id = ?');
-    values.push(filters.category_id);
+    conditions.push('(p.category_id = ? OR EXISTS (SELECT 1 FROM payment_items pi WHERE pi.payment_id = p.id AND pi.category_id = ?))');
+    values.push(filters.category_id, filters.category_id);
   }
   if (filters.date_from) {
     conditions.push('p.payment_date >= ?');
@@ -112,7 +148,7 @@ export const getAllPayments = async (filters = {}) => {
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  return await query(
+  const payments = await query(
     `SELECT p.*,
        m.name AS member_name, m.member_id AS member_code,
        c.name AS category_name,
@@ -128,6 +164,35 @@ export const getAllPayments = async (filters = {}) => {
      ORDER BY p.payment_date DESC, p.created_at DESC`,
     values
   );
+
+  if (payments.length > 0) {
+    const ids = payments.map((p) => p.id);
+    const ph = ids.map(() => '?').join(', ');
+    const itemRows = await query(
+      `SELECT pi.payment_id, pi.category_id, c.name AS category_name, pi.amount
+       FROM payment_items pi
+       JOIN payment_categories c ON pi.category_id = c.id
+       WHERE pi.payment_id IN (${ph})
+       ORDER BY pi.id ASC`,
+      ids
+    );
+    const byPayment = new Map();
+    for (const r of itemRows) {
+      if (!byPayment.has(r.payment_id)) byPayment.set(r.payment_id, []);
+      byPayment.get(r.payment_id).push(r);
+    }
+    for (const p of payments) {
+      const list = byPayment.get(p.id);
+      if (list && list.length > 0) {
+        p.payment_items = list;
+        if (list.length > 1) {
+          p.category_name = list.map((it) => it.category_name).join(', ');
+        }
+      }
+    }
+  }
+
+  return payments;
 };
 
 export const getPaymentSummary = async () => {
@@ -141,10 +206,15 @@ export const getPaymentSummary = async () => {
   );
 
   const byCategory = await query(
-    `SELECT c.name AS category, COUNT(*) AS count, COALESCE(SUM(p.amount), 0) AS total
-     FROM payments p
-     JOIN payment_categories c ON p.category_id = c.id
-     GROUP BY p.category_id, c.name
+    `SELECT c.name AS category, COUNT(*) AS count, COALESCE(SUM(line.amount), 0) AS total
+     FROM (
+       SELECT COALESCE(pi.category_id, p.category_id) AS category_id,
+              COALESCE(pi.amount, p.amount) AS amount
+       FROM payments p
+       LEFT JOIN payment_items pi ON pi.payment_id = p.id
+     ) line
+     JOIN payment_categories c ON line.category_id = c.id
+     GROUP BY line.category_id, c.name
      ORDER BY total DESC`
   );
 

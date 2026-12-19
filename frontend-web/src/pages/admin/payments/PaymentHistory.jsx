@@ -7,6 +7,7 @@ import ExportPdfButton from '../../../components/ExportPdfButton/ExportPdfButton
 import ExportExcelButton from '../../../components/ExportExcelButton/ExportExcelButton';
 import ReceiptModal from '../../../components/ReceiptModal/ReceiptModal';
 import PaymentConfirmModal from '../../../components/PaymentConfirmModal/PaymentConfirmModal';
+import PaymentCategoriesBadge from '../../../components/PaymentCategoriesBadge/PaymentCategoriesBadge';
 import { showToast } from '../../../components/Toast/toastBus';
 import './PaymentHistory.css';
 
@@ -16,10 +17,19 @@ const fmt = (val) =>
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
+const makeEditRow = (categoryId = '', amount = '') => ({
+  id: Date.now() + Math.random(),
+  category_id: categoryId ? String(categoryId) : '',
+  amount: amount !== undefined && amount !== null && amount !== '' ? String(amount) : '',
+});
+
 function PaymentModal({ categories, payment, onClose, onSaved }) {
+  const initialItems = Array.isArray(payment.payment_items) && payment.payment_items.length > 0
+    ? payment.payment_items.map((it) => makeEditRow(it.category_id, it.amount))
+    : [makeEditRow(payment.category_id, payment.amount)];
+
   const [form, setForm] = useState({
-    category_id: String(payment.category_id),
-    amount: String(payment.amount),
+    items: initialItems,
     payment_date: payment.payment_date?.slice(0, 10) ?? '',
     payment_type: payment.payment_type,
     notes: payment.notes ?? '',
@@ -28,37 +38,87 @@ function PaymentModal({ categories, payment, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [confirmConfig, setConfirmConfig] = useState(null);
 
+  const addItemRow = () => {
+    setForm((f) => ({ ...f, items: [...f.items, makeEditRow()] }));
+  };
+
+  const removeItemRow = (rowId) => {
+    setForm((f) => ({
+      ...f,
+      items: f.items.length > 1 ? f.items.filter((it) => it.id !== rowId) : f.items,
+    }));
+  };
+
+  const handleItemCategoryChange = (rowId, catId) => {
+    const cat = categories.find((c) => String(c.id) === String(catId));
+    setForm((f) => ({
+      ...f,
+      items: f.items.map((it) =>
+        it.id === rowId
+          ? {
+              ...it,
+              category_id: catId,
+              amount: cat?.default_amount && !it.amount ? String(cat.default_amount) : it.amount,
+            }
+          : it
+      ),
+    }));
+  };
+
+  const handleItemAmountChange = (rowId, value) => {
+    setForm((f) => ({
+      ...f,
+      items: f.items.map((it) => (it.id === rowId ? { ...it, amount: value } : it)),
+    }));
+  };
+
+  const totalAmount = form.items.reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+
   const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
 
-    if (!form.category_id) return setError('Please select a payment category.');
-    if (!form.amount || Number(form.amount) <= 0) return setError('Enter a valid amount.');
+    if (!form.items.length) return setError('Add at least one payment category.');
+    for (let i = 0; i < form.items.length; i++) {
+      const it = form.items[i];
+      if (!it.category_id) return setError(`Please select a payment category for row #${i + 1}.`);
+      if (!it.amount || Number(it.amount) <= 0) return setError(`Enter a valid amount for row #${i + 1}.`);
+    }
     if (!form.payment_date) return setError('Please select a payment date.');
 
-    const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
-    const snapshot = { ...form };
+    const itemsWithNames = form.items.map((it) => ({
+      ...it,
+      category_name: categories.find((c) => String(c.id) === String(it.category_id))?.name || 'Selected Category',
+    }));
+    const snapshot = { ...form, items: itemsWithNames };
+    const snapTotal = itemsWithNames.reduce((sum, it) => sum + Number(it.amount), 0);
+    const itemDetails = itemsWithNames.map((it, idx) => ({
+      label: itemsWithNames.length > 1 ? `Item ${idx + 1}: ${it.category_name}` : 'Category',
+      value: `₹${fmt(it.amount)}`,
+    }));
 
     setConfirmConfig({
       title: 'Confirm Update Payment',
       subtitle: 'Verify the updated payment details before saving.',
       confirmLabel: 'Confirm & Save',
       successTitle: 'Payment Updated!',
-      successSubtitle: `${payment.payment_ref} updated to ₹${fmt(snapshot.amount)}.`,
+      successSubtitle: `${payment.payment_ref} updated to ₹${fmt(snapTotal)}.`,
       details: [
         { label: 'Payment Ref', value: payment.payment_ref },
         { label: 'Member', value: payment.member_name },
-        { label: 'Category', value: catName },
+        ...itemDetails,
         { label: 'Payment Date', value: fmtDate(snapshot.payment_date) },
         { label: 'Payment Mode', value: snapshot.payment_type === 'qr' ? 'QR Code' : 'Cash' },
-        { label: 'Amount', value: `₹${fmt(snapshot.amount)}`, highlight: true },
+        { label: 'Total Amount', value: `₹${fmt(snapTotal)}`, highlight: true },
       ],
       onConfirm: async () => {
         setSubmitting(true);
         try {
           await updatePayment(payment.id, {
-            category_id: Number(snapshot.category_id),
-            amount: Number(snapshot.amount),
+            items: snapshot.items.map((it) => ({
+              category_id: Number(it.category_id),
+              amount: Number(it.amount),
+            })),
             payment_date: snapshot.payment_date,
             payment_type: snapshot.payment_type,
             notes: snapshot.notes,
@@ -91,18 +151,60 @@ function PaymentModal({ categories, payment, onClose, onSaved }) {
         </div>
         <form className="ph-modal-body" onSubmit={handleSubmit}>
           {error && <div className="ph-error">{error}</div>}
-          <div className="ph-field">
-            <label className="ph-label">Payment Category *</label>
-            <select className="ph-input" value={form.category_id} onChange={(e) => setForm((f) => ({ ...f, category_id: e.target.value }))}>
-              <option value="">Select category…</option>
-              {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
+          <div className="ph-items-header">
+            <label className="ph-label">Payment Categories &amp; Amounts *</label>
+            <button type="button" className="ph-add-row-btn" onClick={addItemRow}>
+              + Add Category
+            </button>
           </div>
-          <div className="ph-field">
-            <label className="ph-label">Amount (₹) *</label>
-            <input type="number" min="1" step="0.01" className="ph-input" placeholder="0.00"
-              value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+          <div className="ph-items-list">
+            {form.items.map((item, idx) => (
+              <div className="ph-item-row" key={item.id}>
+                <div className="ph-field">
+                  {idx === 0 && <label className="ph-label">Category *</label>}
+                  <select
+                    className="ph-input"
+                    value={item.category_id}
+                    onChange={(e) => handleItemCategoryChange(item.id, e.target.value)}
+                  >
+                    <option value="">Select category…</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="ph-field">
+                  {idx === 0 && <label className="ph-label">Amount (₹) *</label>}
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    className="ph-input"
+                    placeholder="0.00"
+                    value={item.amount}
+                    onChange={(e) => handleItemAmountChange(item.id, e.target.value)}
+                  />
+                </div>
+                {form.items.length > 1 && (
+                  <button
+                    type="button"
+                    className="ph-remove-row-btn"
+                    onClick={() => removeItemRow(item.id)}
+                    aria-label="Remove category row"
+                    title="Remove row"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
+          {form.items.length > 1 && (
+            <div className="ph-items-total">
+              <span>Total Amount ({form.items.length} categories)</span>
+              <strong>₹{fmt(totalAmount)}</strong>
+            </div>
+          )}
           <div className="ph-field">
             <label className="ph-label">Payment Date *</label>
             <input type="date" className="ph-input" value={form.payment_date}
@@ -349,7 +451,9 @@ function PaymentHistory() {
                       <div className="ph-member-name">{p.member_name}</div>
                       <div className="ph-member-code">{p.member_code}</div>
                     </td>
-                    <td>{p.category_name}</td>
+                    <td>
+                      <PaymentCategoriesBadge items={p.payment_items} fallback={p.category_name} />
+                    </td>
                     <td>
                       <span className={`ph-type-badge ph-type-badge--${p.payment_type}`}>
                         {p.payment_type === 'qr' ? 'QR' : 'Cash'}

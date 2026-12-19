@@ -65,7 +65,7 @@ const enrichRentalWithItems = (r) => {
   const itemsSummary = items.length > 0
     ? items.map((i) => `${i.quantity}x ${i.product_name || 'Product'}`).join(', ')
     : r.items_summary || r.product_name || '—';
-  const totalQuantity = items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
+  const totalQuantity = Math.round(items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0) * 100) / 100;
 
   return {
     ...r,
@@ -86,7 +86,7 @@ const previewAmount = (rateType, rateAmount, dayRate, startDate, endDate, quanti
   if (!rateAmount || !dayRate || Number.isNaN(end.getTime()) || end <= start) return null;
   const ms = end - start;
   const units = Math.max(Math.ceil(ms / MS_PER_UNIT[rateType]), 1);
-  const qty = Math.max(1, Number(quantity) || 1);
+  const qty = Math.max(0.01, Math.round((Number(quantity) || 1) * 100) / 100);
   return Math.max(units * Number(rateAmount) * qty, Number(dayRate) * qty);
 };
 
@@ -115,7 +115,7 @@ function ReturnModal({ rental, products = [], onClose, onSettled }) {
         const rateAmount = Number(item.rate_amount) || dayRate;
         const ms = end - start;
         const units = Math.max(Math.ceil(ms / MS_PER_UNIT[rateType]), 1);
-        const qty = Math.max(1, Number(item.quantity) || 1);
+        const qty = Math.max(0.01, Math.round((Number(item.quantity) || 1) * 100) / 100);
         const itemCost = Math.max(units * rateAmount * qty, dayRate * qty);
         sum += itemCost;
       }

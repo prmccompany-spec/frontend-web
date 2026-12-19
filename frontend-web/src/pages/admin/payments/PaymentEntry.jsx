@@ -22,6 +22,12 @@ const today = () => {
 const fmt = (val) =>
   Number(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const makeEmptyItem = () => ({
+  id: Date.now() + Math.random(),
+  category_id: '',
+  amount: '',
+});
+
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
@@ -38,8 +44,7 @@ function PaymentEntry() {
   const [form, setForm] = useState({
     member_id: '',
     memberDisplay: '',
-    category_id: '',
-    amount: '',
+    items: [makeEmptyItem()],
     payment_date: today(),
     payment_type: 'cash',
     notes: '',
@@ -203,37 +208,72 @@ function PaymentEntry() {
     setShowSuggestions(false);
   };
 
-  const handleCategoryChange = (e) => {
-    const cat = categories.find((c) => String(c.id) === e.target.value);
+  const addItemRow = () => {
+    setForm((f) => ({ ...f, items: [...f.items, makeEmptyItem()] }));
+  };
+
+  const removeItemRow = (rowId) => {
     setForm((f) => ({
       ...f,
-      category_id: e.target.value,
-      amount: cat?.default_amount ? String(cat.default_amount) : f.amount,
+      items: f.items.length > 1 ? f.items.filter((it) => it.id !== rowId) : f.items,
     }));
   };
 
-  const openRecordConfirm = (snapshot, catName) => {
+  const handleItemCategoryChange = (rowId, catId) => {
+    const cat = categories.find((c) => String(c.id) === String(catId));
+    setForm((f) => ({
+      ...f,
+      items: f.items.map((it) =>
+        it.id === rowId
+          ? {
+              ...it,
+              category_id: catId,
+              amount: cat?.default_amount ? String(cat.default_amount) : it.amount,
+            }
+          : it
+      ),
+    }));
+  };
+
+  const handleItemAmountChange = (rowId, value) => {
+    setForm((f) => ({
+      ...f,
+      items: f.items.map((it) => (it.id === rowId ? { ...it, amount: value } : it)),
+    }));
+  };
+
+  const totalPaymentAmount = form.items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+
+  const openRecordConfirm = (snapshot) => {
+    const totalAmt = snapshot.items.reduce((s, it) => s + Number(it.amount), 0);
+    const itemsDetailRows = snapshot.items.map((it, idx) => ({
+      label: snapshot.items.length > 1 ? `Item ${idx + 1}: ${it.category_name}` : 'Category',
+      value: `₹${fmt(it.amount)}`,
+    }));
+
     setConfirmConfig({
       title: 'Confirm Record Payment',
       subtitle: 'Verify the payment details before saving.',
       confirmLabel: 'Confirm Payment',
       successTitle: 'Payment Recorded!',
-      successSubtitle: `₹${fmt(snapshot.amount)} recorded for ${snapshot.memberDisplay || 'member'}.`,
+      successSubtitle: `₹${fmt(totalAmt)} recorded for ${snapshot.memberDisplay || 'member'}.`,
       details: [
         { label: 'Member', value: snapshot.memberDisplay || 'Selected Member' },
-        { label: 'Category', value: catName },
+        ...itemsDetailRows,
         { label: 'Payment Mode', value: snapshot.payment_type === 'qr' ? 'QR Code' : 'Cash' },
         { label: 'Payment Date', value: fmtDate(snapshot.payment_date) },
         ...(snapshot.notes ? [{ label: 'Notes', value: snapshot.notes }] : []),
-        { label: 'Amount', value: `₹${fmt(snapshot.amount)}`, highlight: true },
+        { label: 'Total Amount', value: `₹${fmt(totalAmt)}`, highlight: true },
       ],
       onConfirm: async () => {
         setSubmitting(true);
         try {
           const res = await createPayment({
             member_id: snapshot.member_id,
-            category_id: Number(snapshot.category_id),
-            amount: Number(snapshot.amount),
+            items: snapshot.items.map((it) => ({
+              category_id: Number(it.category_id),
+              amount: Number(it.amount),
+            })),
             payment_date: snapshot.payment_date,
             payment_type: snapshot.payment_type,
             collected_by: user.id,
@@ -253,8 +293,7 @@ function PaymentEntry() {
           setForm({
             member_id: '',
             memberDisplay: '',
-            category_id: '',
-            amount: '',
+            items: [makeEmptyItem()],
             payment_date: today(),
             payment_type: 'cash',
             notes: '',
@@ -282,11 +321,23 @@ function PaymentEntry() {
 
     if (!form.member_id) return setError('Please select a member.');
     if (!user?.id) return setError('Sign in again to identify who collected the payment.');
-    if (!form.category_id) return setError('Please select a payment category.');
-    if (!form.amount || Number(form.amount) <= 0) return setError('Enter a valid amount.');
+    if (!form.items.length) return setError('Add at least one payment category.');
 
-    const catName = categories.find((c) => String(c.id) === String(form.category_id))?.name || 'Selected Category';
-    const snapshot = { ...form };
+    for (let i = 0; i < form.items.length; i++) {
+      const it = form.items[i];
+      if (!it.category_id) return setError(`Please select a payment category for row #${i + 1}.`);
+      if (!it.amount || Number(it.amount) <= 0) return setError(`Enter a valid amount for row #${i + 1}.`);
+    }
+
+    if (annualRowCount > 1) {
+      return setError('Annual Membership Fee can only be selected once per payment.');
+    }
+
+    const itemsWithNames = form.items.map((it) => ({
+      ...it,
+      category_name: categories.find((c) => String(c.id) === String(it.category_id))?.name || 'Selected Category',
+    }));
+    const snapshot = { ...form, items: itemsWithNames };
 
     if (alreadyPaidInCycle) {
       return setError(
@@ -299,28 +350,34 @@ function PaymentEntry() {
       );
     }
 
-    const matchingDues = memberDues.filter(
-      (d) => Number(d.category_id) === Number(snapshot.category_id)
-    );
+    const selectedCatIds = new Set(itemsWithNames.map((it) => Number(it.category_id)));
+    const matchingDues = memberDues.filter((d) => selectedCatIds.has(Number(d.category_id)));
     if (matchingDues.length > 0) {
+      const catNames = [...new Set(
+        matchingDues.map((d) => categories.find((c) => Number(c.id) === Number(d.category_id))?.name || 'Selected Category')
+      )].join(', ');
       setOrphanGuard({
         snapshot,
-        catName,
+        catName: catNames,
         matchingDues,
       });
       return;
     }
 
-    openRecordConfirm(snapshot, catName);
+    openRecordConfirm(snapshot);
   };
 
-  const selectedCycle = Number(form.category_id) === ANNUAL_CATEGORY_ID
+  const annualRowCount = form.items.filter((it) => Number(it.category_id) === ANNUAL_CATEGORY_ID).length;
+  const selectedCycle = annualRowCount > 0
     ? getFiscalCycle(form.payment_date)
     : null;
 
   const alreadyPaidInCycle = selectedCycle && form.member_id
     ? memberHistory.find((p) => {
-        if (Number(p.category_id) !== ANNUAL_CATEGORY_ID) return false;
+        const hasAnnual = Array.isArray(p.payment_items) && p.payment_items.length > 0
+          ? p.payment_items.some((it) => Number(it.category_id) === ANNUAL_CATEGORY_ID)
+          : Number(p.category_id) === ANNUAL_CATEGORY_ID;
+        if (!hasAnnual) return false;
         const cycleDate = p.pending_payment_id && p.due_date ? p.due_date : p.payment_date;
         return getFiscalCycle(cycleDate).label === selectedCycle.label;
       })
@@ -463,32 +520,64 @@ function PaymentEntry() {
         {error && <div className="pe-error">{error}</div>}
 
         <form className="pe-form" onSubmit={handleSubmit}>
-          <div className="pe-row">
-            {/* Category */}
-            <div className="pe-field">
-              <label className="pe-label">Payment Category *</label>
-              <select className="pe-input" value={form.category_id} onChange={handleCategoryChange}>
-                <option value="">Select category…</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Amount */}
-            <div className="pe-field">
-              <label className="pe-label">Amount (₹) *</label>
-              <input
-                type="number"
-                className="pe-input"
-                min="1"
-                step="0.01"
-                placeholder="0.00"
-                value={form.amount}
-                onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-              />
-            </div>
+          <div className="pe-items-header">
+            <span className="pe-label">Payment Categories &amp; Amounts *</span>
+            <button type="button" className="pe-add-row-btn" onClick={addItemRow}>
+              + Add Category
+            </button>
           </div>
+
+          <div className="pe-items-list">
+            {form.items.map((item, idx) => (
+              <div className="pe-item-row" key={item.id}>
+                <div className="pe-field">
+                  {idx === 0 && <label className="pe-label">Payment Category *</label>}
+                  <select
+                    className="pe-input"
+                    value={item.category_id}
+                    onChange={(e) => handleItemCategoryChange(item.id, e.target.value)}
+                  >
+                    <option value="">Select category…</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="pe-field">
+                  {idx === 0 && <label className="pe-label">Amount (₹) *</label>}
+                  <input
+                    type="number"
+                    className="pe-input"
+                    min="1"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={item.amount}
+                    onChange={(e) => handleItemAmountChange(item.id, e.target.value)}
+                  />
+                </div>
+
+                {form.items.length > 1 && (
+                  <button
+                    type="button"
+                    className={`pe-remove-row-btn ${idx === 0 ? 'pe-remove-row-btn--offset' : ''}`}
+                    onClick={() => removeItemRow(item.id)}
+                    title="Remove row"
+                    aria-label="Remove category row"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {form.items.length > 1 && (
+            <div className="pe-items-total">
+              <span>Total Amount ({form.items.length} categories)</span>
+              <strong>₹{fmt(totalPaymentAmount)}</strong>
+            </div>
+          )}
 
           {/* Date */}
           <div className="pe-row">
@@ -551,9 +640,9 @@ function PaymentEntry() {
           <button
             type="submit"
             className="pe-submit"
-            disabled={submitting || Boolean(alreadyPaidInCycle) || Boolean(pendingDueInCycle)}
+            disabled={submitting || Boolean(alreadyPaidInCycle) || Boolean(pendingDueInCycle) || annualRowCount > 1}
           >
-            {submitting ? 'Recording…' : 'Record Payment'}
+            {submitting ? 'Recording…' : form.items.length > 1 ? `Record Payment (₹${fmt(totalPaymentAmount)})` : 'Record Payment'}
           </button>
         </form>
       </div>
@@ -695,9 +784,9 @@ function PaymentEntry() {
                 type="button"
                 className="pe-guard-btn pe-guard-btn--secondary"
                 onClick={() => {
-                  const { snapshot, catName } = orphanGuard;
+                  const { snapshot } = orphanGuard;
                   setOrphanGuard(null);
-                  openRecordConfirm(snapshot, catName);
+                  openRecordConfirm(snapshot);
                 }}
               >
                 Record Separate Anyway

@@ -2,6 +2,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { getRentalProducts, createRentalProduct, updateRentalProduct, deleteRentalProduct } from '../../../services/rentalService';
 import './RentalProducts.css';
 
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+const fmtQty = (n) => {
+  const v = round2(n || 0);
+  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, '');
+};
+
 const emptyForm = { name: '', description: '', total_quantity: '10', day_rate: '', month_rate: '', year_rate: '' };
 
 function ProductModal({ product, onClose, onSaved }) {
@@ -26,8 +32,9 @@ function ProductModal({ product, onClose, onSaved }) {
     setError('');
 
     if (!form.name.trim()) return setError('Product name is required.');
-    if (!form.total_quantity || parseInt(form.total_quantity, 10) < 1) {
-      return setError('Total quantity is required and must be at least 1.');
+    const qty = Number(form.total_quantity);
+    if (!form.total_quantity || Number.isNaN(qty) || qty < 0.01) {
+      return setError('Total quantity is required and must be greater than 0.');
     }
     if (form.day_rate !== '' && Number(form.day_rate) <= 0) {
       return setError('Day rate must be greater than 0.');
@@ -36,7 +43,7 @@ function ProductModal({ product, onClose, onSaved }) {
     const payload = {
       name: form.name.trim(),
       description: form.description || null,
-      total_quantity: parseInt(form.total_quantity, 10),
+      total_quantity: round2(qty),
       day_rate: form.day_rate ? Number(form.day_rate) : null,
       month_rate: form.month_rate ? Number(form.month_rate) : null,
       year_rate: form.year_rate ? Number(form.year_rate) : null,
@@ -87,9 +94,9 @@ function ProductModal({ product, onClose, onSaved }) {
               <input
                 type="number"
                 className="rp-input"
-                min="1"
-                step="1"
-                placeholder="e.g. 50"
+                min="0.01"
+                step="0.01"
+                placeholder="e.g. 50 or 1.25"
                 value={form.total_quantity}
                 onChange={(e) => setForm((f) => ({ ...f, total_quantity: e.target.value }))}
               />
@@ -228,12 +235,12 @@ function RentalProducts() {
 
   useEffect(() => { load(); }, [load]);
 
-  const totalFleetUnits = products.reduce((sum, p) => sum + (Number(p.total_quantity) || 1), 0);
-  const totalRentedUnits = products.reduce((sum, p) => sum + (Number(p.rented_quantity) || 0), 0);
-  const totalAvailableUnits = products.reduce(
+  const totalFleetUnits = round2(products.reduce((sum, p) => sum + (Number(p.total_quantity) || 0), 0));
+  const totalRentedUnits = round2(products.reduce((sum, p) => sum + (Number(p.rented_quantity) || 0), 0));
+  const totalAvailableUnits = round2(products.reduce(
     (sum, p) => sum + (p.is_active ? (Number(p.available_quantity) || 0) : 0),
     0
-  );
+  ));
 
   return (
     <div className="admin-content rp-page">
@@ -260,15 +267,15 @@ function RentalProducts() {
         </div>
         <div className="rp-stat-card">
           <span className="rp-stat-label">Total Fleet Units</span>
-          <span className="rp-stat-val">{totalFleetUnits}</span>
+          <span className="rp-stat-val">{fmtQty(totalFleetUnits)}</span>
         </div>
         <div className="rp-stat-card rp-stat-card--rented">
           <span className="rp-stat-label">Currently Rented</span>
-          <span className="rp-stat-val">{totalRentedUnits}</span>
+          <span className="rp-stat-val">{fmtQty(totalRentedUnits)}</span>
         </div>
         <div className="rp-stat-card rp-stat-card--available">
           <span className="rp-stat-label">Available to Rent</span>
-          <span className="rp-stat-val">{totalAvailableUnits}</span>
+          <span className="rp-stat-val">{fmtQty(totalAvailableUnits)}</span>
         </div>
       </div>
 
@@ -296,9 +303,9 @@ function RentalProducts() {
             </thead>
             <tbody>
               {products.map((p) => {
-                const total = Number(p.total_quantity) || 1;
-                const rented = Number(p.rented_quantity) || 0;
-                const rawAvail = Number(p.available_quantity) !== undefined ? Number(p.available_quantity) : Math.max(0, total - rented);
+                const total = round2(Number(p.total_quantity) || 0);
+                const rented = round2(Number(p.rented_quantity) || 0);
+                const rawAvail = p.available_quantity !== undefined ? round2(Number(p.available_quantity)) : round2(Math.max(0, total - rented));
                 const avail = p.is_active ? rawAvail : 0;
                 const isOutOfStock = !p.is_active || avail <= 0;
 
@@ -309,16 +316,16 @@ function RentalProducts() {
                       {p.description && <div className="rp-td-desc">{p.description}</div>}
                     </td>
                     <td>
-                      <span className="rp-qty-total">{total}</span>
+                      <span className="rp-qty-total">{fmtQty(total)}</span>
                     </td>
                     <td>
                       <span className={`rp-qty-rented ${rented > 0 ? 'rp-qty-rented--active' : ''}`}>
-                        {rented}
+                        {fmtQty(rented)}
                       </span>
                     </td>
                     <td>
                       <span className={`rp-qty-badge ${isOutOfStock ? 'rp-qty-badge--out' : avail <= 3 ? 'rp-qty-badge--low' : 'rp-qty-badge--avail'}`}>
-                        {avail} {!p.is_active ? '(Inactive)' : isOutOfStock ? '(Out of stock)' : ''}
+                        {fmtQty(avail)} {!p.is_active ? '(Inactive)' : isOutOfStock ? '(Out of stock)' : ''}
                       </span>
                     </td>
                     <td>{fmt(p.day_rate)}</td>
